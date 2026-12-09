@@ -1,4 +1,5 @@
 import logging
+from email.utils import parseaddr
 
 import httpx
 
@@ -8,21 +9,43 @@ log = logging.getLogger("email")
 OUTBOX: list[dict] = []  # populated only when APP_ENV=test
 
 
+def _brevo(to: str, subject: str, html: str) -> httpx.Response:
+    name, addr = parseaddr(settings.email_from)
+    return httpx.post(
+        "https://api.brevo.com/v3/smtp/email",
+        headers={"api-key": settings.brevo_api_key, "accept": "application/json"},
+        json={"sender": {"name": name or "PaySplit", "email": addr}, "to": [{"email": to}],
+              "subject": subject, "htmlContent": html},
+        timeout=10,
+    )
+
+
+def _resend(to: str, subject: str, html: str) -> httpx.Response:
+    return httpx.post(
+        "https://api.resend.com/emails",
+        headers={"Authorization": f"Bearer {settings.resend_api_key}"},
+        json={"from": settings.email_from, "to": [to], "subject": subject, "html": html},
+        timeout=10,
+    )
+
+
 def send_email(to: str, subject: str, html: str) -> None:
+    """Provider is chosen by whichever key is set: Brevo, then Resend, else dev console."""
     if settings.app_env == "test":
         OUTBOX.append({"to": to, "subject": subject, "html": html})
         return
-    if not settings.resend_api_key:
+    if settings.brevo_api_key:
+        provider, send = "brevo", _brevo
+    elif settings.resend_api_key:
+        provider, send = "resend", _resend
+    else:
         if settings.app_env == "dev":  # dev convenience only; never log message bodies elsewhere
             log.warning("EMAIL (dev, not sent) to=%s subject=%s body=%s", to, subject, html)
         return
     try:
-        r = httpx.post(
-            "https://api.resend.com/emails",
-            headers={"Authorization": f"Bearer {settings.resend_api_key}"},
-            json={"from": settings.email_from, "to": [to], "subject": subject, "html": html},
-            timeout=10,
-        )
+        r = send(to, subject, html)
         r.raise_for_status()
+    except httpx.HTTPStatusError as e:
+        log.error("email delivery failed via %s: HTTP %s", provider, e.response.status_code)  # no body/recipient
     except httpx.HTTPError:
-        log.exception("email delivery failed")  # no body/recipient in logs
+        log.error("email delivery failed via %s: network error", provider)

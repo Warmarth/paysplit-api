@@ -9,12 +9,6 @@ from app.services.email import OUTBOX
 PW = "Str0ngPassw0rd"
 
 
-@pytest.fixture(scope="module")
-def client():
-    with TestClient(app) as c:
-        yield c
-
-
 def signup(client, email=None, password=PW, confirm=None):
     email = email or f"{uuid.uuid4().hex[:10]}@t.dev"
     r = client.post("/auth/register", json={

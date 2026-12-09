@@ -10,7 +10,7 @@ from slowapi.errors import RateLimitExceeded
 from .config import settings
 from .db import pool
 from .limits import limiter
-from .routers import auth
+from .routers import auth, kyc, profile, webhooks
 
 
 @asynccontextmanager
@@ -47,3 +47,6 @@ def health():
 
 
 app.include_router(auth.router)
+app.include_router(profile.router)
+app.include_router(kyc.router)
+app.include_router(webhooks.router)
