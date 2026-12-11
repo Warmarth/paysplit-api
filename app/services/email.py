@@ -1,3 +1,6 @@
+import base64
+import binascii
+import json
 import logging
 from email.utils import parseaddr
 
@@ -9,11 +12,23 @@ log = logging.getLogger("email")
 OUTBOX: list[dict] = []  # populated only when APP_ENV=test
 
 
+def brevo_key(raw: str) -> str:
+    """Brevo's newer "MCP" keys are base64 JSON wrapping the real xkeysib- key; accept either form."""
+    raw = raw.strip()
+    if raw.startswith("xkeysib-"):
+        return raw
+    try:
+        inner = json.loads(base64.b64decode(raw + "=" * (-len(raw) % 4)))
+        return str(inner.get("api_key") or raw)
+    except (ValueError, binascii.Error, AttributeError):
+        return raw
+
+
 def _brevo(to: str, subject: str, html: str) -> httpx.Response:
     name, addr = parseaddr(settings.email_from)
     return httpx.post(
         "https://api.brevo.com/v3/smtp/email",
-        headers={"api-key": settings.brevo_api_key, "accept": "application/json"},
+        headers={"api-key": brevo_key(settings.brevo_api_key), "accept": "application/json"},
         json={"sender": {"name": name or "PaySplit", "email": addr}, "to": [{"email": to}],
               "subject": subject, "htmlContent": html},
         timeout=10,
