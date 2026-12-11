@@ -38,13 +38,13 @@ export default function BeneficiaryDetail() {
   }
   async function remove() {
     setBusy(true); setErr(null);
-    try { await api(`/beneficiaries/${id}`, { method: "DELETE" }); router.replace("/beneficiaries"); }
+    try { await api(`/beneficiaries/${id}`, { method: "DELETE" }); router.replace("/destinations?tab=beneficiaries"); }
     catch (e) { setErr(e instanceof Error ? e.message : "Couldn't remove"); setBusy(false); }
   }
 
   return (
     <>
-      <PageHeader title={b.name} subtitle={titleCase(b.category)} back={{ href: "/beneficiaries", label: "Beneficiaries" }}
+      <PageHeader title={b.name} subtitle={titleCase(b.category)} back={{ href: "/destinations?tab=beneficiaries", label: "Destinations" }}
         action={<Button variant="secondary" onClick={() => { setF({ name: b.name, category: b.category, narration: b.narration || "", bank_code: "", account_number: "" }); setChangeBank(false); setErr(null); setModal("edit"); }}>Edit</Button>} />
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Payment details">

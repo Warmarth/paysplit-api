@@ -26,8 +26,8 @@ function Reset() {
   }
   return (
     <>
-      <h1 className="text-2xl font-semibold">Choose a new password</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">If an account exists for that email, a code has been sent. It expires in 15 minutes.</p>
+      <h1 className="text-center text-2xl font-normal">Choose a new password</h1>
+      <p className="mb-6 mt-1 text-center text-sm text-muted">If an account exists for that email, a code has been sent. It expires in 15 minutes.</p>
       <form onSubmit={submit} className="space-y-4">
         {err && <Alert tone="error">{err}</Alert>}
         <Field label="Email address">{(id) => <Input id={id} type="email" value={f.email} onChange={set("email")} required />}</Field>

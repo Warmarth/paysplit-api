@@ -24,14 +24,14 @@ export default function Forgot() {
   }
   return (
     <>
-      <h1 className="text-2xl font-semibold">Reset your password</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">Enter your email and we&apos;ll send you a reset code.</p>
+      <h1 className="text-center text-2xl font-normal">Reset your password</h1>
+      <p className="mb-6 mt-1 text-center text-sm text-muted">Enter your email and we&apos;ll send you a reset code.</p>
       <form onSubmit={submit} className="space-y-4">
         {err && <Alert tone="error">{err}</Alert>}
         <Field label="Email address">{(id) => <Input id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
         <Button type="submit" loading={busy} className="w-full">Send reset code</Button>
       </form>
-      <p className="mt-6 text-center text-sm"><Link href="/login" className="text-brand-700 hover:underline">Back to sign in</Link></p>
+      <p className="mt-6 text-center text-sm"><Link href="/login" className="text-brand-700 underline">Back to sign in</Link></p>
     </>
   );
 }

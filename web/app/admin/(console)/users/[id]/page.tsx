@@ -30,7 +30,7 @@ export default function AdminUser() {
   const eligible = d.kyc?.overall_status === "APPROVED" && !!d.salary_account;
   return (
     <>
-      <PageHeader title={`${d.user.first_name} ${d.user.last_name}`} subtitle={`${d.user.email} · joined ${dateTime(d.user.created_at)}`} back={{ href: "/admin", label: "Users" }}
+      <PageHeader title={`${d.user.first_name} ${d.user.last_name}`} subtitle={`${d.user.email} · joined ${dateTime(d.user.created_at)}`} back={{ href: "/admin/users", label: "Manage Users" }}
         action={eligible ? <Button onClick={() => setPay(true)}>Test salary pay-in</Button> : <span className="text-sm text-muted">Not eligible for pay-in</span>} />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Verification"><Badge status={d.kyc?.overall_status || "NOT_STARTED"} />{d.kyc?.id_type && <p className="mt-2 text-sm text-muted">{d.kyc.id_type} {d.kyc.id_masked}</p>}</Card>

@@ -35,8 +35,8 @@ function Verify() {
   }
   return (
     <>
-      <h1 className="text-2xl font-semibold">Verify your email</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">We sent a 6-digit code to your email. Enter it below to continue.</p>
+      <h1 className="text-center text-2xl font-normal">Verify your email</h1>
+      <p className="mb-6 mt-1 text-center text-sm text-muted">We sent a 6-digit code to your email. Enter it below to continue.</p>
       <form onSubmit={submit} className="space-y-4">
         {msg && <Alert tone={msg.tone}>{msg.text}</Alert>}
         <Field label="Email address">{(id) => <Input id={id} type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />}</Field>

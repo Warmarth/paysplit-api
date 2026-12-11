@@ -49,13 +49,13 @@ export default function WalletDetail() {
   }
   async function remove() {
     setBusy(true); setErr(null);
-    try { await api(`/wallets/${id}`, { method: "DELETE" }); router.replace("/wallets"); }
+    try { await api(`/wallets/${id}`, { method: "DELETE" }); router.replace("/destinations?tab=wallets"); }
     catch (e) { setErr(e instanceof Error ? e.message : "Couldn't delete"); setBusy(false); }
   }
 
   return (
     <>
-      <PageHeader title={w.name} subtitle={titleCase(w.category) + (w.description ? ` · ${w.description}` : "")} back={{ href: "/wallets", label: "Wallets" }}
+      <PageHeader title={w.name} subtitle={titleCase(w.category) + (w.description ? ` · ${w.description}` : "")} back={{ href: "/destinations?tab=wallets", label: "Destinations" }}
         action={<div className="flex gap-2">
           <Button variant="secondary" onClick={() => { setEdit({ name: w.name, category: w.category, target: koboToInput(w.target_minor), description: w.description || "" }); setErr(null); setModal("edit"); }}>Edit</Button>
           <Button onClick={openMove} disabled={w.balance_minor <= 0}>Move to salary account</Button></div>} />

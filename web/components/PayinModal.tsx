@@ -31,7 +31,7 @@ export default function PayinModal({ userId, onClose }: { userId: string | null;
         <div className="space-y-4">
           <Alert tone="info" title="Pay-in created">Complete the payment on Paystack&apos;s test checkout (use a Paystack test card). The salary is credited and split only when Paystack confirms it by webhook.</Alert>
           <div className="flex flex-wrap gap-2">
-            <a href={res.authorization_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-brand-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-800">Open Paystack checkout <ExternalLink className="h-4 w-4" aria-hidden /></a>
+            <a href={res.authorization_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-lg bg-brand-500 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-600">Open Paystack checkout <ExternalLink className="h-4 w-4" aria-hidden /></a>
             <a href={`/admin/payins/${res.id}`} className="inline-flex items-center rounded-lg border border-line px-4 py-2.5 text-sm font-medium">Track this run</a>
           </div>
         </div>

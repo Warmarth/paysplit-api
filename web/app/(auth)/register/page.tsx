@@ -43,8 +43,8 @@ export default function Register() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">Create your account</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">It takes a minute. You&apos;ll verify your email next.</p>
+      <h1 className="text-center text-2xl font-normal">Create your account</h1>
+      <p className="mb-6 mt-1 text-center text-sm text-muted">It takes a minute. You&apos;ll verify your email next.</p>
       <form onSubmit={submit} className="space-y-4" noValidate>
         {err && <Alert tone="error">{err}</Alert>}
         <div className="grid grid-cols-2 gap-3">
@@ -63,7 +63,7 @@ export default function Register() {
         <Field label="Confirm password" error={touched && !match ? "Passwords don't match" : null}>{(id, d) => <Input id={id} aria-describedby={d} type="password" autoComplete="new-password" value={f.confirm_password} onChange={set("confirm_password")} aria-invalid={touched && !match} />}</Field>
         <Button type="submit" loading={busy} className="w-full">Create account</Button>
       </form>
-      <p className="mt-6 text-center text-sm text-muted">Already have an account? <Link href="/login" className="font-medium text-brand-700 hover:underline">Sign in</Link></p>
+      <p className="mt-6 text-center text-sm text-muted">Already have an account? <Link href="/login" className="font-medium text-brand-700 underline">Sign in</Link></p>
     </>
   );
 }

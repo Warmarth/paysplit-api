@@ -28,7 +28,7 @@ export default function NewWallet() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <PageHeader title="New wallet" back={{ href: "/wallets", label: "Wallets" }} />
+      <PageHeader title="New wallet" back={{ href: "/destinations?tab=wallets", label: "Destinations" }} />
       <Card>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit("save"); }}>
           {err && <Alert tone="error">{err}</Alert>}
