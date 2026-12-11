@@ -1,0 +1,166 @@
+"use client";
+import Link from "next/link";
+import { CheckCircle2, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { api, ApiError } from "@/lib/api";
+import { useApi } from "@/lib/hooks";
+import SelfieCapture from "@/components/SelfieCapture";
+import { Alert, Button, Card, CopyButton, Field, Input, LinkButton, PageHeader, Select, Spinner, cx } from "@/components/ui";
+
+type Profile = { country: string | null; phone: string | null; expected_salary_day: number | null; kyc: { status: string }; can_disburse: boolean };
+type Kyc = { status: string; identity: string; liveness: string; requirements: { identity: string[] } };
+type Dash = { salary_account: { bank_name: string; account_number: string; account_name: string } | null };
+
+const COUNTRIES = [["NG", "Nigeria"], ["GH", "Ghana"], ["KE", "Kenya"], ["ZA", "South Africa"], ["GB", "United Kingdom"], ["US", "United States"]];
+const REASONS: Record<string, string> = {
+  SELFIE_MISMATCH: "Your selfie didn't match the photo on your ID record. Retake it in good light, facing the camera.",
+  NAME_MISMATCH: "The name on your account doesn't match the name on your ID record.",
+  LIVENESS_FAILED: "We couldn't confirm a live photo. Use your camera rather than a photo of a photo.",
+  FACE_NOT_CLEAR: "We couldn't see exactly one clear face. Make sure only you are in the frame.",
+  ID_OR_PHOTO_REJECTED: "We couldn't verify that BVN/NIN with this photo. Check the number and try again.",
+};
+
+function Steps({ step }: { step: number }) {
+  const labels = ["Profile", "Identity", "Salary account"];
+  return (
+    <ol className="mb-6 flex gap-2" aria-label="Onboarding progress">
+      {labels.map((l, i) => (
+        <li key={l} aria-current={i === step ? "step" : undefined} className={cx("flex-1 rounded-full py-1.5 text-center text-xs font-medium",
+          i < step ? "bg-brand-700 text-white" : i === step ? "bg-brand-100 text-brand-800" : "bg-line text-muted")}>
+          {i < step && <span className="sr-only">Completed: </span>}{i + 1}. {l}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export default function Onboarding() {
+  const { data: profile, mutate: refreshProfile, isLoading } = useApi<Profile>("/profile");
+  const { data: kyc, mutate: refreshKyc } = useApi<Kyc>("/kyc");
+  const { data: dash, mutate: refreshDash } = useApi<Dash>("/dashboard");
+  const [f, setF] = useState({ country: "NG", phone: "", expected_salary_day: "" });
+  const [idType, setIdType] = useState<"BVN" | "NIN">("BVN");
+  const [idNumber, setIdNumber] = useState("");
+  const [selfie, setSelfie] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [reasons, setReasons] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [editProfile, setEditProfile] = useState(false);
+
+  useEffect(() => {
+    if (profile) setF({ country: profile.country || "NG", phone: profile.phone || "", expected_salary_day: profile.expected_salary_day ? String(profile.expected_salary_day) : "" });
+  }, [profile]);
+
+  if (isLoading || !profile) return <Spinner />;
+  const profileDone = !!(profile.country && profile.phone) && !editProfile;
+  const approved = profile.kyc.status === "APPROVED";
+  const step = !profileDone ? 0 : !approved ? 1 : 2;
+
+  async function saveProfile(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setErr(null);
+    try {
+      await api("/profile", { method: "PATCH", json: { country: f.country, phone: f.phone, ...(f.expected_salary_day ? { expected_salary_day: Number(f.expected_salary_day) } : {}) } });
+      await refreshProfile(); setEditProfile(false);
+    } catch (e) { setErr(e instanceof Error ? e.message : "Couldn't save"); } finally { setBusy(false); }
+  }
+
+  async function verify(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selfie) return setErr("Take a selfie first.");
+    setBusy(true); setErr(null); setReasons([]);
+    try {
+      const out = await api<{ status: string; reasons: string[] }>("/kyc/verify", { method: "POST", json: { id_type: idType, id_number: idNumber, selfie_image: selfie } });
+      setReasons(out.reasons || []);
+      if (out.status !== "APPROVED") setSelfie(null);
+      await Promise.all([refreshProfile(), refreshKyc(), refreshDash()]);
+    } catch (e) {
+      setErr(e instanceof ApiError && e.status === 503 ? "Verification is temporarily unavailable. Nothing was saved, so you can try again in a moment." : e instanceof Error ? e.message : "Verification failed");
+    } finally { setBusy(false); }
+  }
+
+  return (
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title="Get set up" subtitle="Three quick steps to start splitting your salary. You can explore PaySplit while you finish." />
+      <Steps step={step} />
+      {err && <div className="mb-4"><Alert tone="error">{err}</Alert></div>}
+
+      {step === 0 && (
+        <Card title="Your profile">
+          <form onSubmit={saveProfile} className="space-y-4">
+            <Field label="Country">{(id) => (
+              <Select id={id} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })} disabled={profile.kyc.status !== "NOT_STARTED"}>
+                {COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+              </Select>)}</Field>
+            <Field label="Phone number" hint={f.country === "NG" ? "e.g. 0803 123 4567" : "International format, e.g. +447700900123"}>
+              {(id, d) => <Input id={id} aria-describedby={d} type="tel" autoComplete="tel" required value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />}</Field>
+            <Field label="Expected salary day (optional)" hint="The day of the month your salary usually arrives. It's only an estimate: splits run when salary actually lands.">
+              {(id, d) => <Select id={id} aria-describedby={d} value={f.expected_salary_day} onChange={(e) => setF({ ...f, expected_salary_day: e.target.value })}>
+                <option value="">Not set</option>
+                {Array.from({ length: 31 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}</option>)}
+              </Select>}</Field>
+            <Button type="submit" loading={busy}>Save and continue</Button>
+          </form>
+        </Card>
+      )}
+
+      {step === 1 && (
+        f.country !== "NG" && profile.country !== "NG" ? (
+          <Alert tone="warn" title="Not available in your country yet">Identity verification currently supports Nigeria (BVN or NIN). You can still set up wallets, beneficiaries and draft rules.</Alert>
+        ) : (
+          <Card title={<span className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-brand-700" aria-hidden /> Verify your identity</span>}>
+            {kyc && kyc.status !== "NOT_STARTED" && kyc.status !== "APPROVED" && (
+              <div className="mb-4"><Alert tone="warn" title="We couldn't verify you yet">
+                {reasons.length ? <ul className="list-disc pl-5">{reasons.map((r) => <li key={r}>{REASONS[r] || r}</li>)}</ul> : "Please check your details and try again."}
+              </Alert></div>
+            )}
+            <p className="mb-4 text-sm text-muted">We check your BVN or NIN and a live selfie with our verification partner. We never store your full number or your photo.</p>
+            <form onSubmit={verify} className="space-y-5">
+              <fieldset>
+                <legend className="mb-2 text-sm font-medium">ID type</legend>
+                <div className="flex gap-3">
+                  {(["BVN", "NIN"] as const).map((t) => (
+                    <label key={t} className={cx("flex flex-1 cursor-pointer items-center gap-2 rounded-lg border p-3 text-sm", idType === t ? "border-brand-500 bg-brand-50" : "border-line")}>
+                      <input type="radio" name="idtype" value={t} checked={idType === t} onChange={() => { setIdType(t); setIdNumber(""); }} /> {t}
+                    </label>))}
+                </div>
+              </fieldset>
+              <Field label={idType === "BVN" ? "Bank Verification Number" : "National Identification Number"} hint="11 digits">
+                {(id, d) => <Input id={id} aria-describedby={d} inputMode="numeric" autoComplete="off" maxLength={11} value={idNumber} onChange={(e) => setIdNumber(e.target.value.replace(/\D/g, ""))} required />}</Field>
+              <div><p className="mb-2 text-sm font-medium">Liveness selfie</p><SelfieCapture value={selfie} onChange={setSelfie} /></div>
+              <div className="flex gap-2">
+                <Button type="submit" loading={busy} disabled={idNumber.length !== 11 || !selfie}>Verify identity</Button>
+                <Button type="button" variant="ghost" onClick={() => setEditProfile(true)}>Edit profile</Button>
+              </div>
+            </form>
+          </Card>
+        )
+      )}
+
+      {step === 2 && (
+        <Card>
+          <div className="flex flex-col items-center gap-3 text-center">
+            <CheckCircle2 className="h-12 w-12 text-emerald-600" aria-hidden />
+            <h2 className="text-xl font-semibold">You&apos;re verified</h2>
+            {dash?.salary_account ? (
+              <>
+                <p className="text-sm text-muted">Give these details to your employer or payroll team. Salary paid here is split automatically.</p>
+                <div className="w-full max-w-sm rounded-xl border border-line bg-canvas p-4 text-left">
+                  <p className="text-xs text-muted">Bank</p><p className="font-medium">{dash.salary_account.bank_name}</p>
+                  <p className="mt-2 text-xs text-muted">Account number</p>
+                  <div className="flex items-center justify-between"><p className="text-lg font-semibold tabular">{dash.salary_account.account_number}</p><CopyButton value={dash.salary_account.account_number} /></div>
+                  <p className="mt-2 text-xs text-muted">Account name</p><p className="font-medium">{dash.salary_account.account_name}</p>
+                </div>
+              </>
+            ) : <Alert tone="warn">Your salary account is still being set up. Check back shortly.</Alert>}
+            <div className="mt-2 flex gap-2">
+              <LinkButton href="/wallets/new">Create a wallet</LinkButton>
+              <LinkButton href="/dashboard" variant="secondary">Go to dashboard</LinkButton>
+            </div>
+            <Link href="/beneficiaries/new" className="text-sm text-brand-700 hover:underline">or add a beneficiary</Link>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}
