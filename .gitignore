@@ -2,3 +2,13 @@
 __pycache__/
 .venv/
 .pytest_cache/
+
+# local test artefacts (may hold tokens / PII)
+*.cookies
+jar.txt
+kyc*.json
+selfie*
+.env.*
+!.env.example
+node_modules/
+.next/
