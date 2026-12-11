@@ -7,11 +7,12 @@ from pydantic import BaseModel, Field
 
 from ..clients import get_dojah, get_payments
 from ..db import get_conn
-from ..deps import verified_user
+from ..deps import require_kyc_approved, verified_user
 from ..limits import limiter
 from ..services import kyc as kyc_service
 from ..services.audit import audit
 from ..services.kyc_flow import ProviderUnavailable, run_verification
+from ..services.provisioning import provision_salary_account
 from ..providers import PaymentError
 
 router = APIRouter(prefix="/kyc", tags=["kyc"])
@@ -67,3 +68,19 @@ def verify(request: Request, body: VerifyIn, user: dict = Depends(verified_user)
     audit("kyc_submitted", request, actor_id=user["id"], conn=conn, status=out.status)
     return {"status": out.status, "identity": out.identity, "liveness": out.liveness,
             "reasons": out.reasons, "salary_account": out.salary_account}
+
+
+@router.post("/salary-account")
+@limiter.limit("5/minute")
+def retry_salary_account(request: Request, user: dict = Depends(require_kyc_approved), conn=Depends(get_conn),
+                         payments=Depends(get_payments)):
+    """Creates the salary account for an approved user whose provisioning failed earlier (idempotent)."""
+    try:
+        acct = provision_salary_account(conn, payments, user_id=user["id"], name=f"{user['first_name']} {user['last_name']}",
+                                        email=user["email"], first_name=user["first_name"], last_name=user["last_name"],
+                                        phone=user["phone"])
+    except PaymentError:
+        raise HTTPException(502, {"code": "ACCOUNT_SETUP_FAILED",
+                                  "message": "We couldn't set up your salary account yet. Please try again shortly."})
+    audit("salary_account_provisioned", request, actor_id=user["id"], conn=conn)
+    return acct

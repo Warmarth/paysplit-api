@@ -68,8 +68,8 @@ export default function Dashboard() {
               </div>
             </div>
           ) : (
-            <Empty title="No salary account yet" body={d.kyc_status === "APPROVED" ? "Your salary account is being set up." : "Verify your identity and we'll create a dedicated account for your salary."}
-              action={d.kyc_status !== "APPROVED" ? <LinkButton href="/onboarding">Verify identity</LinkButton> : undefined} />
+            <Empty title="No salary account yet" body={d.kyc_status === "APPROVED" ? "You're verified, but your salary account isn't set up yet." : "Verify your identity and we'll create a dedicated account for your salary."}
+              action={<LinkButton href="/onboarding">{d.kyc_status === "APPROVED" ? "Set up salary account" : "Verify identity"}</LinkButton>} />
           )}
           {d.salary_awaited && <div className="mt-4"><Alert tone="warn">Salary expected but not received yet. Your split will run as soon as it arrives.</Alert></div>}
           {d.run_now.available && <div className="mt-4"><Alert tone="info">You have {naira(d.run_now.unsplit_salary_minor)} of salary that hasn&apos;t been split yet. <Link href="/splits?run=1" className="font-semibold underline">Review and run now</Link>.</Alert></div>}
