@@ -69,14 +69,13 @@ def apply_result(conn, user_id, *, identity: str | None = None, liveness: str | 
         audit("kyc_status_changed", actor_id=user_id, entity_type="kyc", entity_id=user_id, conn=conn,
               status=overall)
         if overall in ("APPROVED", "REJECTED", "ACTION_REQUIRED"):
-            conn.execute(
-                "INSERT INTO notifications (user_id, type, title, body, dedupe_key) VALUES (%s,%s,%s,%s,%s)",
-                (user_id, "KYC_RESULT", "Verification update",
-                 {"APPROVED": "Your identity is verified. You can now send money.",
-                  "REJECTED": "We couldn't verify your identity.",
-                  "ACTION_REQUIRED": "More information is needed to verify your identity."}[overall],
-                 f"kyc:{user_id}:{overall}:{uuid.uuid4().hex[:8]}"),
-            )
+            from .notify import notify
+            notify(conn, user_id, "KYC_RESULT", "Verification update",
+                   {"APPROVED": "Your identity is verified. Your salary account is ready and you can now send money.",
+                    "REJECTED": "We couldn't verify your identity.",
+                    "ACTION_REQUIRED": "More information is needed to verify your identity. "
+                                       "Open PaySplit to see what to fix and try again."}[overall],
+                   f"kyc:{user_id}:{overall}:{uuid.uuid4().hex[:8]}")
     return overall
 
 

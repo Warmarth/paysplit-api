@@ -3,12 +3,15 @@ import hmac
 import json
 from decimal import Decimal
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Request
 from psycopg.types.json import Jsonb
 
 from ..config import settings
 from ..db import get_conn
+from ..clients import get_payments
+from ..services.notify import flush_emails
 from ..services.payins import handle_charge_success, handle_monnify_event
+from ..services.transfers import dispatch_pending, handle_transfer_event
 
 router = APIRouter(prefix="/webhooks", tags=["webhooks"])
 
@@ -43,9 +46,19 @@ def record_and_process(conn, provider: str, event_id: str, event_type: str, payl
     return {"status": outcome}
 
 
+def after_commit(bg: BackgroundTasks, payments) -> None:
+    """Runs once the webhook's transaction has committed: sends the transfers a split created
+    and any queued emails. The scheduler does the same, so nothing is lost if this is skipped."""
+    bg.add_task(dispatch_pending, payments)
+    bg.add_task(flush_emails)
+
+
+TRANSFER_EVENTS = {"transfer.success", "transfer.failed", "transfer.reversed"}
+
+
 @router.post("/paystack")
-def paystack_webhook(raw: bytes = Depends(raw_body), x_paystack_signature: str = Header(default=""),
-                     conn=Depends(get_conn)):
+def paystack_webhook(bg: BackgroundTasks, raw: bytes = Depends(raw_body), x_paystack_signature: str = Header(default=""),
+                     conn=Depends(get_conn), payments=Depends(get_payments)):
     verify_signature(settings.paystack_secret_key, raw, x_paystack_signature)
     try:
         payload = json.loads(raw)
@@ -53,13 +66,23 @@ def paystack_webhook(raw: bytes = Depends(raw_body), x_paystack_signature: str =
     except (ValueError, KeyError, TypeError):
         raise HTTPException(400, "Malformed payload")
     event_id = f"{event}:{data.get('id') or data.get('reference')}"
-    run = (lambda: handle_charge_success(conn, data)) if event == "charge.success" else (lambda: "ignored: unhandled event")
-    return record_and_process(conn, "paystack", event_id, event, payload, run)
+    if event == "charge.success":
+        def run():
+            return handle_charge_success(conn, data)
+    elif event in TRANSFER_EVENTS:
+        def run():
+            return handle_transfer_event(conn, event, data)
+    else:
+        def run():
+            return "ignored: unhandled event"
+    out = record_and_process(conn, "paystack", event_id, event, payload, run)
+    after_commit(bg, payments)
+    return out
 
 
 @router.post("/monnify")
-def monnify_webhook(raw: bytes = Depends(raw_body), monnify_signature: str = Header(default=""),
-                    conn=Depends(get_conn)):
+def monnify_webhook(bg: BackgroundTasks, raw: bytes = Depends(raw_body), monnify_signature: str = Header(default=""),
+                    conn=Depends(get_conn), payments=Depends(get_payments)):
     verify_signature(settings.monnify_secret_key, raw, monnify_signature)
     try:
         payload = json.loads(raw)
@@ -70,4 +93,6 @@ def monnify_webhook(raw: bytes = Depends(raw_body), monnify_signature: str = Hea
         raise HTTPException(400, "Malformed payload")
     ref = data.get("transactionReference") if isinstance(data, dict) else None
     event_id = f"{event}:{ref or hashlib.sha256(raw).hexdigest()}"
-    return record_and_process(conn, "monnify", event_id, event, payload, lambda: handle_monnify_event(conn, exact))
+    out = record_and_process(conn, "monnify", event_id, event, payload, lambda: handle_monnify_event(conn, exact))
+    after_commit(bg, payments)
+    return out

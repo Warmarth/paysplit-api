@@ -12,6 +12,12 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     cookie_samesite: str = "lax"
     paystack_secret_key: str = ""
+    paystack_dva_bank: str = "test-bank"   # "wema-bank" / "titan-paystack" in live mode
+    payment_provider: str = "paystack"     # paystack | monnify (salary accounts)
+    api_public_url: str = "http://localhost:8000"
+    sentry_dsn: str = ""
+    cron_secret: str = ""
+    run_jobs: bool = True                  # background scheduler thread (off in tests)
     monnify_api_key: str = ""
     monnify_secret_key: str = ""
     monnify_contract_code: str = ""

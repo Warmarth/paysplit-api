@@ -36,6 +36,13 @@ class PostResult:
 
 
 NON_NEGATIVE_TYPES = {"SALARY", "WALLET"}
+LINK_COLUMNS = {"description", "wallet_id", "beneficiary_id", "execution_id", "rule_id", "reverses_id", "is_test"}
+
+
+def system_account(conn, type: str) -> UUID:
+    return conn.execute(
+        "SELECT id FROM ledger_accounts WHERE type = %s AND user_id IS NULL ORDER BY created_at LIMIT 1", (type,)
+    ).fetchone()["id"]
 
 
 def new_reference() -> str:
@@ -63,7 +70,10 @@ def post_transaction(
     dest_account_id: UUID | None = None,
     provider_ref: str | None = None,
     reference: str | None = None,
+    **links,
 ) -> PostResult:
+    """links: optional traceability columns (description, wallet_id, beneficiary_id, execution_id,
+    rule_id, reverses_id, is_test)."""
     if amount_minor <= 0:
         raise ValueError("amount_minor must be positive")
     if not entries or any(e.amount_minor == 0 for e in entries):
@@ -71,16 +81,18 @@ def post_transaction(
     if sum(e.amount_minor for e in entries) != 0:
         raise UnbalancedTransaction("entries must sum to zero")
 
+    bad = set(links) - LINK_COLUMNS
+    if bad:
+        raise ValueError(f"unknown transaction columns: {bad}")
+    cols = ["reference", "idempotency_key", "user_id", "type", "status", "amount_minor",
+            "source_account_id", "dest_account_id", "provider_ref", *links]
+    vals = [reference or new_reference(), idempotency_key, user_id, type, status, amount_minor,
+            source_account_id, dest_account_id, provider_ref, *links.values()]
     # Idempotency first: a replay must never touch balances.
     row = conn.execute(
-        """INSERT INTO transactions
-             (reference, idempotency_key, user_id, type, status, amount_minor,
-              source_account_id, dest_account_id, provider_ref)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
-           ON CONFLICT (idempotency_key) DO NOTHING
-           RETURNING id""",
-        (reference or new_reference(), idempotency_key, user_id, type, status, amount_minor,
-         source_account_id, dest_account_id, provider_ref),
+        f"INSERT INTO transactions ({', '.join(cols)}) VALUES ({', '.join(['%s'] * len(cols))}) "
+        "ON CONFLICT (idempotency_key) DO NOTHING RETURNING id",
+        vals,
     ).fetchone()
     if row is None:
         existing = conn.execute(
