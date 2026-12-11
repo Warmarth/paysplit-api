@@ -5,7 +5,8 @@ from ..config import settings
 from ..db import get_conn
 from ..deps import current_user
 from ..limits import limiter
-from ..schemas import (PASSWORD_RULES, EmailIn, LoginIn, RegisterIn, ResetPasswordIn, VerifyEmailIn)
+from ..schemas import (PASSWORD_RULES, ChangePasswordIn, EmailIn, LoginIn, RegisterIn, ResetPasswordIn, VerifyEmailIn)
+from ..services.notify import notify
 from ..services.audit import audit
 from ..services.email import send_email
 
@@ -96,6 +97,9 @@ def verify_email(request: Request, body: VerifyEmailIn, conn=Depends(get_conn)):
         "UPDATE users SET email_verified_at = COALESCE(email_verified_at, now()) WHERE id = %s", (user["id"],)
     )
     audit("email_verified", request, actor_id=user["id"])
+    notify(conn, user["id"], "WELCOME", "Welcome to PaySplit",
+           "Your email is verified. Next: add your country and phone number, then verify your identity to get "
+           "your salary account.", f"welcome:{user['id']}")
     return {"message": "Email verified"}
 
 
@@ -128,8 +132,24 @@ def _authenticate(request: Request, response: Response, conn, body: LoginIn, rol
         samesite=settings.cookie_samesite,
         path="/",
     )
-    audit("login", request, actor_id=user["id"], role=role)
+    ip = request.client.host if request.client else None
+    seen = conn.execute("SELECT 1 FROM audit_log WHERE actor_id=%s AND action='login' AND ip IS NOT DISTINCT FROM %s::inet LIMIT 1",
+                        (user["id"], _ip(ip))).fetchone()
+    first_ever = not conn.execute("SELECT 1 FROM audit_log WHERE actor_id=%s AND action='login' LIMIT 1", (user["id"],)).fetchone()
+    if not seen and not first_ever:  # security alert for a sign-in from a new network
+        notify(conn, user["id"], "SECURITY", "New sign-in to your account",
+               "Your PaySplit account was just signed in to from a new network. If this wasn't you, reset your password now.",
+               f"login:{user['id']}:{_ip(ip)}")
+    audit("login", request, actor_id=user["id"], conn=conn, role=role)
     return {k: user[k] for k in ("id", "email", "first_name", "last_name", "role")}
+
+
+def _ip(host: str | None) -> str | None:
+    import ipaddress
+    try:
+        return str(ipaddress.ip_address(host)) if host else None
+    except ValueError:
+        return None
 
 
 @router.post("/login")
@@ -168,6 +188,19 @@ def reset_password(request: Request, body: ResetPasswordIn, conn=Depends(get_con
         raise HTTPException(400, "Invalid or expired code")
     conn.execute("UPDATE users SET password_hash = %s WHERE id = %s", (security.hash_password(body.new_password), user["id"]))
     audit("password_reset", request, actor_id=user["id"])
+    return {"message": "Password updated"}
+
+
+@router.post("/change-password")
+@limiter.limit("5/minute")
+def change_password(request: Request, body: ChangePasswordIn, user: dict = Depends(current_user), conn=Depends(get_conn)):
+    row = conn.execute("SELECT password_hash FROM users WHERE id=%s", (user["id"],)).fetchone()
+    if not security.verify_password(row["password_hash"], body.current_password):
+        raise HTTPException(400, "Current password is incorrect")
+    conn.execute("UPDATE users SET password_hash=%s WHERE id=%s", (security.hash_password(body.new_password), user["id"]))
+    notify(conn, user["id"], "SECURITY", "Your password was changed",
+           "Your PaySplit password was just changed. If this wasn't you, reset it immediately.", f"pwchange:{user['id']}:{security.new_code()}")
+    audit("password_changed", request, actor_id=user["id"], conn=conn)
     return {"message": "Password updated"}
 
 

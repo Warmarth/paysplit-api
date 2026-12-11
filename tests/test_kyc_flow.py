@@ -5,7 +5,7 @@ import uuid
 import httpx
 import pytest
 
-from app.clients import get_dojah, get_monnify
+from app.clients import get_dojah, get_payments
 from app.config import settings
 from app.services import kyc as kyc_service
 from app.services.dojah import DojahClient, DojahError, IdentityCheck, LivenessCheck
@@ -54,7 +54,7 @@ def use(client):
 
     def _use(dojah, monnify=None):
         app.dependency_overrides[get_dojah] = lambda: dojah
-        app.dependency_overrides[get_monnify] = lambda: monnify or FakeMonnify()
+        app.dependency_overrides[get_payments] = lambda: monnify or FakeMonnify()
     yield _use
     app.dependency_overrides.clear()
 

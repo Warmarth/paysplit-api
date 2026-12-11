@@ -5,14 +5,14 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from ..clients import get_dojah, get_monnify
+from ..clients import get_dojah, get_payments
 from ..db import get_conn
 from ..deps import verified_user
 from ..limits import limiter
 from ..services import kyc as kyc_service
 from ..services.audit import audit
 from ..services.kyc_flow import ProviderUnavailable, run_verification
-from ..services.monnify import MonnifyError
+from ..providers import PaymentError
 
 router = APIRouter(prefix="/kyc", tags=["kyc"])
 MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -50,18 +50,18 @@ def kyc_status(user: dict = Depends(verified_user), conn=Depends(get_conn)):
 @router.post("/verify")
 @limiter.limit("5/hour")
 def verify(request: Request, body: VerifyIn, user: dict = Depends(verified_user), conn=Depends(get_conn),
-           dojah=Depends(get_dojah), monnify=Depends(get_monnify)):
+           dojah=Depends(get_dojah), payments=Depends(get_payments)):
     if not user["country"]:
         raise HTTPException(422, "Set your country first")
     if user["country"] != "NG":
         raise HTTPException(422, "Identity verification isn't available for your country yet")
     selfie = clean_image(body.selfie_image)
     try:
-        out = run_verification(conn, dojah, monnify, user, body.id_type, body.id_number, selfie)
+        out = run_verification(conn, dojah, payments, user, body.id_type, body.id_number, selfie)
     except ProviderUnavailable:
         raise HTTPException(503, {"code": "KYC_PROVIDER_UNAVAILABLE",
                                   "message": "Verification is temporarily unavailable. Please try again."})
-    except MonnifyError:
+    except PaymentError:
         raise HTTPException(502, {"code": "ACCOUNT_SETUP_FAILED",
                                   "message": "We couldn't set up your salary account. Please try again."})
     audit("kyc_submitted", request, actor_id=user["id"], conn=conn, status=out.status)

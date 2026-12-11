@@ -6,8 +6,12 @@ import httpx
 from ..config import settings
 
 
-class MonnifyError(Exception):
-    pass
+from ..providers import PaymentError
+
+
+class MonnifyError(PaymentError):
+    def __init__(self, message: str, status: int | None = 502):
+        super().__init__(status, message)
 
 
 class MonnifyClient:

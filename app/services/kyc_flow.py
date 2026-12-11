@@ -88,9 +88,10 @@ def run_verification(conn, dojah, monnify, user: dict, id_type: str, id_number: 
     )
     salary = None
     if overall == "APPROVED":
-        # May raise MonnifyError: the whole transaction (including the approval) then rolls back.
+        # May raise PaymentError: the whole transaction (including the approval) then rolls back.
         salary = provision_salary_account(
             conn, monnify, user_id=user["id"], name=f"{user['first_name']} {user['last_name']}", email=user["email"],
+            first_name=user["first_name"], last_name=user["last_name"], phone=user.get("phone"),
             bvn=id_number if id_type == "BVN" else None, nin=id_number if id_type == "NIN" else None)
     return KycOutcome(overall, "APPROVED" if identity_ok else "ACTION_REQUIRED",
                       "APPROVED" if liveness_ok else "ACTION_REQUIRED", reasons, salary)
