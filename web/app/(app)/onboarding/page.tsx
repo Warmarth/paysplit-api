@@ -20,17 +20,26 @@ const REASONS: Record<string, string> = {
   ID_OR_PHOTO_REJECTED: "We couldn't verify that BVN/NIN with this photo. Check the number and try again.",
 };
 
+const STEP_HELP = [
+  "We'll use your number for verification and messages about your account.",
+  "We check your BVN or NIN and a live selfie. We never store your full number or your photo.",
+  "Your dedicated account for salary. Share it with your employer or payroll.",
+];
+
 function Steps({ step }: { step: number }) {
-  const labels = ["Profile", "Identity", "Salary account"];
+  const labels = ["Profile Basics", "Identity & Liveness", "Salary Account"];
   return (
-    <ol className="mb-6 flex gap-2" aria-label="Onboarding progress">
-      {labels.map((l, i) => (
-        <li key={l} aria-current={i === step ? "step" : undefined} className={cx("flex-1 rounded-full py-1.5 text-center text-xs font-medium",
-          i < step ? "bg-brand-700 text-white" : i === step ? "bg-brand-100 text-brand-800" : "bg-line text-muted")}>
-          {i < step && <span className="sr-only">Completed: </span>}{i + 1}. {l}
-        </li>
-      ))}
-    </ol>
+    <aside className="flex flex-col items-center rounded-3xl bg-gradient-to-b from-brand-50 to-white p-8 text-center">
+      <svg aria-hidden viewBox="0 0 64 80" className="mb-8 h-20 w-16"><rect x="8" y="4" width="52" height="68" rx="6" fill="#e5e7eb" /><rect x="2" y="10" width="52" height="68" rx="6" fill="#f3f4f6" stroke="#d1d5db" /><circle cx="28" cy="34" r="8" fill="#9ca3af" /><rect x="16" y="46" width="24" height="10" rx="5" fill="#9ca3af" /><rect x="12" y="60" width="32" height="3" rx="1.5" fill="#9ca3af" /><rect x="12" y="66" width="32" height="3" rx="1.5" fill="#9ca3af" /></svg>
+      <ol className="space-y-5" aria-label="Onboarding progress">
+        {labels.map((l, i) => (
+          <li key={l} aria-current={i === step ? "step" : undefined} className="flex flex-col items-center gap-1.5">
+            <span aria-hidden className={cx("grid h-5 w-5 place-items-center rounded-full text-[11px]", i < step ? "bg-brand-500 text-white" : i === step ? "bg-brand-500 text-white" : "border border-slate-400 text-slate-400")}>✓</span>
+            <span className={cx("text-lg", i === step ? "text-brand-700" : i < step ? "text-ink" : "text-muted")}>{i < step && <span className="sr-only">Completed: </span>}{l}</span>
+          </li>))}
+      </ol>
+      <p className="mt-10 max-w-[260px] text-sm">{STEP_HELP[step]}</p>
+    </aside>
   );
 }
 
@@ -80,13 +89,17 @@ export default function Onboarding() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
-      <PageHeader title="Get set up" subtitle="Three quick steps to start splitting your salary. You can explore PaySplit while you finish." />
+    <div>
+      <PageHeader title="Complete KYC" subtitle="Three quick steps to start splitting your salary. You can explore PaySplit while you finish." />
+      <div className="grid gap-4 rounded-[28px] border border-line bg-white p-3 lg:grid-cols-[380px_1fr]">
       <Steps step={step} />
+      <div className="rounded-3xl border border-line bg-slate-50 p-2">
+      <div className="flex justify-between px-4 py-2 text-sm"><a href="/dashboard" className="text-muted hover:text-ink">‹ Dashboard</a>{step < 2 && <a href="/dashboard" className="text-brand-700">Skip for now ›</a>}</div>
+      <div className="rounded-2xl border border-line bg-white p-6 sm:p-10 [&>section]:border-0 [&>section]:p-0">
       {err && <div className="mb-4"><Alert tone="error">{err}</Alert></div>}
 
       {step === 0 && (
-        <Card title="Your profile">
+        <Card title="Profile Basics">
           <form onSubmit={saveProfile} className="space-y-4">
             <Field label="Country">{(id) => (
               <Select id={id} value={f.country} onChange={(e) => setF({ ...f, country: e.target.value })} disabled={profile.kyc.status !== "NOT_STARTED"}>
@@ -166,6 +179,9 @@ export default function Onboarding() {
           </div>
         </Card>
       )}
+      </div>
+      </div>
+      </div>
     </div>
   );
 }

@@ -1,22 +1,14 @@
+import Link from "next/link";
 import { Logo } from "@/components/AppShell";
 
+/** Figma: auth screens are a centred white modal card over a dimmed hero. */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main className="grid min-h-screen lg:grid-cols-2">
-      <div className="flex flex-col justify-center px-6 py-10 sm:px-12">
-        <div className="mx-auto w-full max-w-md">
-          <div className="mb-8"><Logo /></div>
-          {children}
-        </div>
-      </div>
-      <div aria-hidden className="hidden flex-col justify-end bg-brand-700 p-12 text-white lg:flex">
-        <p className="max-w-md text-3xl font-semibold leading-tight">Your salary, split the moment it lands.</p>
-        <p className="mt-4 max-w-md text-brand-100">Set rules once. PaySplit sends money to family, saves for rent and keeps a clear record of every naira.</p>
-        <div className="mt-10 grid max-w-md grid-cols-3 gap-3 text-sm">
-          {[["10%", "Tithe"], ["₦100,000", "Mum"], ["₦200,000", "Savings"]].map(([a, b]) => (
-            <div key={b} className="rounded-xl bg-white/10 p-3"><p className="font-semibold">{a}</p><p className="text-brand-100">{b}</p></div>
-          ))}
-        </div>
+    <main className="hero-dark relative grid min-h-screen place-items-center px-4 py-10">
+      <Link href="/login" className="absolute left-6 top-6 rounded-xl bg-white/95 px-3 py-2" aria-label="Paysplit"><Logo /></Link>
+      <div className="w-full max-w-[540px] rounded-3xl bg-white px-6 py-8 shadow-2xl sm:px-10">
+        <svg aria-hidden viewBox="0 0 40 40" className="mx-auto mb-4 h-10 w-10"><path d="M12 4h16l8 8v16l-8 8H12l-8-8V12z" fill="#171918" /><path d="M8 36 36 4" stroke="#fff" strokeWidth="3" /></svg>
+        {children}
       </div>
     </main>
   );

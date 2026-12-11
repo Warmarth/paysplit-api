@@ -37,8 +37,8 @@ function LoginForm({ admin = false }: { admin?: boolean }) {
       {err && <Alert tone="error">{err}</Alert>}
       <Field label="Email address">{(id) => <Input id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
       <Field label="Password">{(id) => <Input id={id} type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
-      <div className="flex justify-end"><Link href="/forgot-password" className="text-sm text-brand-700 hover:underline">Forgot password?</Link></div>
-      <Button type="submit" loading={busy} className="w-full">Sign in</Button>
+      <div className="flex justify-end"><Link href="/forgot-password" className="text-sm text-brand-700 underline">Forgot password?</Link></div>
+      <div className="-mx-6 border-t border-line pt-5 sm:-mx-10" /><Button type="submit" loading={busy} className="w-full">Confirm</Button>
     </form>
   );
 }
@@ -46,10 +46,10 @@ function LoginForm({ admin = false }: { admin?: boolean }) {
 export function LoginPage({ admin = false }: { admin?: boolean }) {
   return (
     <>
-      <h1 className="text-2xl font-semibold">{admin ? "Admin sign in" : "Welcome back"}</h1>
-      <p className="mb-6 mt-1 text-sm text-muted">{admin ? "Restricted to PaySplit administrators." : "Sign in to manage your salary splits."}</p>
+      <h1 className="text-center text-2xl font-normal">{admin ? "Admin sign in" : "Welcome back!"}</h1>
+      <p className="mb-6 mt-1 text-center text-sm text-muted">{admin ? "Restricted to PaySplit administrators." : "Please enter your details to log in to your account"}</p>
       <Suspense><LoginForm admin={admin} /></Suspense>
-      {!admin && <p className="mt-6 text-center text-sm text-muted">New to PaySplit? <Link href="/register" className="font-medium text-brand-700 hover:underline">Create an account</Link></p>}
+      {!admin && <p className="mt-6 text-center text-sm text-muted">Don&apos;t have an account? <Link href="/register" className="font-medium text-brand-700 underline">Create One</Link></p>}
     </>
   );
 }

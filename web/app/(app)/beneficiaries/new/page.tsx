@@ -27,7 +27,7 @@ export default function NewBeneficiary() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <PageHeader title="Add beneficiary" subtitle="Saving a beneficiary doesn't send any money." back={{ href: "/beneficiaries", label: "Beneficiaries" }} />
+      <PageHeader title="Add beneficiary" subtitle="Saving a beneficiary doesn't send any money." back={{ href: "/destinations?tab=beneficiaries", label: "Destinations" }} />
       <Card>
         <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); submit("save"); }}>
           {err && <Alert tone="error">{err}</Alert>}
