@@ -46,8 +46,8 @@ function Donut({ wallets, beneficiaries, salary }: { wallets: number; beneficiar
     <figure className="relative mx-auto grid h-56 w-56 place-items-center">
       <svg viewBox="0 0 180 180" className="absolute inset-0 -rotate-90" role="img" aria-label={`Wallets ${short(wallets)}, beneficiaries ${short(beneficiaries)}, remaining ${short(remaining)}`}>
         <circle cx="90" cy="90" r={r} fill="none" stroke="#e5e7eb" strokeWidth="10" />
-        <circle cx="90" cy="90" r={r} fill="none" stroke="#33a7f5" strokeWidth="10" strokeDasharray={`${w * c} ${c}`} strokeLinecap="round" />
-        <circle cx="90" cy="90" r={r} fill="none" stroke="#171918" strokeWidth="10" strokeDasharray={`${b * c} ${c}`} strokeDashoffset={-w * c} strokeLinecap="round" />
+        {w > 0 && <circle cx="90" cy="90" r={r} fill="none" stroke="#33a7f5" strokeWidth="10" strokeDasharray={`${w * c} ${c}`} strokeLinecap="round" />}
+        {b > 0 && <circle cx="90" cy="90" r={r} fill="none" stroke="#171918" strokeWidth="10" strokeDasharray={`${b * c} ${c}`} strokeDashoffset={-w * c} strokeLinecap="round" />}
         <circle cx="90" cy="90" r={58} fill="none" stroke="#d1d5db" strokeWidth="1" strokeDasharray="4 4" />
       </svg>
       <figcaption className="text-center">
