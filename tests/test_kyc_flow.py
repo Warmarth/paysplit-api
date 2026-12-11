@@ -133,14 +133,20 @@ def test_provider_outage_is_503_and_changes_nothing(client, conn, use, status):
     assert status_of(conn, uid) == "NOT_STARTED"
 
 
-def test_salary_account_failure_rolls_back_approval(client, conn, use):
+def test_salary_account_failure_keeps_approval_and_can_be_retried(client, conn, use):
     _, uid = ng_user(client)
     m = FakeMonnify()
     m.fail = True
     use(FakeDojah(), m)
     r = submit(client)
-    assert r.status_code == 502
-    assert status_of(conn, uid) == "NOT_STARTED"  # not approved without a salary account
+    assert r.status_code == 200 and r.json()["status"] == "APPROVED"
+    assert r.json()["salary_account"] is None and "SALARY_ACCOUNT_PENDING" in r.json()["reasons"]
+    assert conn.execute("SELECT 1 FROM salary_accounts WHERE user_id=%s", (uid,)).fetchone() is None
+    assert client.post("/kyc/salary-account").status_code == 502  # provider still down
+    m.fail = False
+    r = client.post("/kyc/salary-account")
+    assert r.status_code == 200 and r.json()["account_number"]
+    assert client.post("/kyc/salary-account").json()["account_number"] == r.json()["account_number"]  # idempotent
 
 
 def test_approved_user_is_not_re_verified(client, use):

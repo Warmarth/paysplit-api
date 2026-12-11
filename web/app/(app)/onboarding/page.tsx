@@ -152,7 +152,12 @@ export default function Onboarding() {
                   <p className="mt-2 text-xs text-muted">Account name</p><p className="font-medium">{dash.salary_account.account_name}</p>
                 </div>
               </>
-            ) : <Alert tone="warn">Your salary account is still being set up. Check back shortly.</Alert>}
+            ) : (
+              <div className="w-full max-w-sm space-y-3">
+                <Alert tone="warn" title="Salary account not ready yet">Your identity is verified, but our banking partner couldn&apos;t create your salary account just now. You can try again; nothing is lost.</Alert>
+                <Button loading={busy} onClick={async () => { setBusy(true); setErr(null); try { await api("/kyc/salary-account", { method: "POST" }); await refreshDash(); } catch (e) { setErr(e instanceof Error ? e.message : "Still unavailable"); } finally { setBusy(false); } }}>Set up salary account</Button>
+              </div>
+            )}
             <div className="mt-2 flex gap-2">
               <LinkButton href="/wallets/new">Create a wallet</LinkButton>
               <LinkButton href="/dashboard" variant="secondary">Go to dashboard</LinkButton>

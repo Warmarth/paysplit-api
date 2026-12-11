@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from ..config import settings
 from .dojah import DojahError, IdentityCheck
 from .kyc import apply_result, get_status, mask_id
+from ..providers import PaymentError
 from .provisioning import provision_salary_account
 
 
@@ -88,10 +89,16 @@ def run_verification(conn, dojah, monnify, user: dict, id_type: str, id_number: 
     )
     salary = None
     if overall == "APPROVED":
-        # May raise PaymentError: the whole transaction (including the approval) then rolls back.
-        salary = provision_salary_account(
-            conn, monnify, user_id=user["id"], name=f"{user['first_name']} {user['last_name']}", email=user["email"],
-            first_name=user["first_name"], last_name=user["last_name"], phone=user.get("phone"),
-            bvn=id_number if id_type == "BVN" else None, nin=id_number if id_type == "NIN" else None)
+        # Identity is proven either way: keep the approval even if the payment provider is down.
+        # The salary account is retried later (POST /kyc/salary-account, offered in onboarding);
+        # a savepoint keeps a half-done provisioning from leaking into the approval.
+        try:
+            with conn.transaction():
+                salary = provision_salary_account(
+                    conn, monnify, user_id=user["id"], name=f"{user['first_name']} {user['last_name']}", email=user["email"],
+                    first_name=user["first_name"], last_name=user["last_name"], phone=user.get("phone"),
+                    bvn=id_number if id_type == "BVN" else None, nin=id_number if id_type == "NIN" else None)
+        except PaymentError:
+            reasons.append("SALARY_ACCOUNT_PENDING")
     return KycOutcome(overall, "APPROVED" if identity_ok else "ACTION_REQUIRED",
                       "APPROVED" if liveness_ok else "ACTION_REQUIRED", reasons, salary)
