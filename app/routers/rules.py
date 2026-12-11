@@ -83,7 +83,7 @@ def check_activation(conn, user_id, rule_id, method, value) -> None:
     if method == "PERCENTAGE":
         total = conn.execute(
             "SELECT COALESCE(SUM(value),0)::bigint AS s FROM split_rules WHERE user_id=%s AND status='ACTIVE' "
-            "AND method='PERCENTAGE' AND deleted_at IS NULL AND id <> %s", (user_id, rule_id)).fetchone()["s"]
+            "AND method='PERCENTAGE' AND deleted_at IS NULL AND id IS DISTINCT FROM %s", (user_id, rule_id)).fetchone()["s"]
         if total + value > 10_000:
             raise HTTPException(422, {"code": "OVER_ALLOCATED",
                                       "message": f"Active percentage rules would total {(total + value) / 100:g}%. Keep them at or under 100%."})
@@ -232,6 +232,7 @@ def run_now(request: Request, body: RunIn, bg: BackgroundTasks, user: dict = Dep
         raise HTTPException(409, {"code": "ALREADY_SPLIT", "execution_id": str(res["execution_id"]),
                                   "message": "This salary payment has already been split."})
     audit("split_run_manual", request, actor_id=user["id"], entity_type="split_execution", entity_id=res["execution_id"], conn=conn)
+    conn.commit()  # transfers are sent only after the split is durably recorded
     bg.add_task(dispatch_pending, payments, user["id"])
     bg.add_task(flush_emails)
     ex = conn.execute("SELECT * FROM split_executions WHERE id=%s", (res["execution_id"],)).fetchone()
