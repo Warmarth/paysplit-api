@@ -46,9 +46,10 @@ def record_and_process(conn, provider: str, event_id: str, event_type: str, payl
     return {"status": outcome}
 
 
-def after_commit(bg: BackgroundTasks, payments) -> None:
-    """Runs once the webhook's transaction has committed: sends the transfers a split created
+def after_commit(conn, bg: BackgroundTasks, payments) -> None:
+    """Commits the webhook's work, then (after the response) sends the transfers a split created
     and any queued emails. The scheduler does the same, so nothing is lost if this is skipped."""
+    conn.commit()
     bg.add_task(dispatch_pending, payments)
     bg.add_task(flush_emails)
 
@@ -76,7 +77,7 @@ def paystack_webhook(bg: BackgroundTasks, raw: bytes = Depends(raw_body), x_pays
         def run():
             return "ignored: unhandled event"
     out = record_and_process(conn, "paystack", event_id, event, payload, run)
-    after_commit(bg, payments)
+    after_commit(conn, bg, payments)
     return out
 
 
@@ -94,5 +95,5 @@ def monnify_webhook(bg: BackgroundTasks, raw: bytes = Depends(raw_body), monnify
     ref = data.get("transactionReference") if isinstance(data, dict) else None
     event_id = f"{event}:{ref or hashlib.sha256(raw).hexdigest()}"
     out = record_and_process(conn, "monnify", event_id, event, payload, lambda: handle_monnify_event(conn, exact))
-    after_commit(bg, payments)
+    after_commit(conn, bg, payments)
     return out
