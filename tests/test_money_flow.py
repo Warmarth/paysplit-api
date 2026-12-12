@@ -333,3 +333,38 @@ def test_admin_payin_flows_through_paystack_webhook(client, conn, fake):
     assert p["execution"]["allocated_minor"] == 100_000_00
     salary = conn.execute("SELECT is_test, description FROM transactions WHERE user_id=%s AND type='SALARY_IN'", (uid,)).fetchone()
     assert salary["is_test"] is True
+
+
+def test_sandbox_fallbacks_salary_account_and_unverified_beneficiary(client, conn, fake):
+    """Paystack test accounts often can't open virtual accounts or rate-limit lookups: in TEST mode only,
+    the user still gets a labelled sandbox salary account and can save a beneficiary with a typed name."""
+    from app.config import settings
+    from app.services.provisioning import provision_salary_account
+
+    def no_dva(**kw):
+        raise PaymentError(400, "Dedicated NUBAN not available")
+    fake.create_virtual_account = no_dva
+    _, uid = login_new_user(client)
+    approve(conn, uid, with_account=False)
+    acct = client.post("/kyc/salary-account").json()
+    assert acct["account_number"].startswith("99") and "sandbox" in acct["bank_name"].lower()
+
+    def down(*a):
+        raise PaymentError(429, "rate limited")
+    fake.resolve_account = down
+    body = {"name": "Mum", "category": "FAMILY", "bank_code": "058", "account_number": "0123456789"}
+    assert client.post("/beneficiaries", json=body).json()["detail"]["code"] == "PROVIDER_UNAVAILABLE"
+    b = client.post("/beneficiaries", json={**body, "account_name": "ADA OBI"}).json()
+    assert b["account_name"] == "ADA OBI" and b["account_name_verified"] is False and b["payout_ready"] is True
+
+    # never in live mode
+    old = settings.paystack_secret_key
+    settings.paystack_secret_key = "sk_live_x"
+    try:
+        _, uid2 = login_new_user(client)
+        approve(conn, uid2, with_account=False)
+        with pytest.raises(PaymentError):
+            with conn.transaction():
+                provision_salary_account(conn, fake, user_id=uid2, name="A B", email="a@b.c")
+    finally:
+        settings.paystack_secret_key = old

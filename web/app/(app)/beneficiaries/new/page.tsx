@@ -20,7 +20,7 @@ export default function NewBeneficiary() {
     if (!resolved) return setErr("Enter a bank and account number we can verify");
     setBusy(next); setErr(null);
     try {
-      const b = await api<Beneficiary>("/beneficiaries", { method: "POST", json: { ...f, narration: f.narration || null } });
+      const b = await api<Beneficiary>("/beneficiaries", { method: "POST", json: { ...f, narration: f.narration || null, account_name: resolved } });
       router.push(next === "rule" ? `/rules/new?destination_type=BENEFICIARY&destination_id=${b.id}` : `/beneficiaries/${b.id}`);
     } catch (e) { setErr(e instanceof Error ? e.message : "Couldn't save"); setBusy(null); }
   }

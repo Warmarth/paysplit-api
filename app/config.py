@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     cookie_samesite: str = "lax"
     paystack_secret_key: str = ""
     paystack_dva_bank: str = "test-bank"   # "wema-bank" / "titan-paystack" in live mode
+    test_mode_fallbacks: bool = True       # sandbox only: see provisioning + beneficiaries
     payment_provider: str = "paystack"     # paystack | monnify (salary accounts)
     api_public_url: str = "http://localhost:8000"
     sentry_dsn: str = ""

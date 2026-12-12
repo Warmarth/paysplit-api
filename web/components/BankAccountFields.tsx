@@ -1,7 +1,7 @@
 "use client";
 import { CheckCircle2 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useApi } from "@/lib/hooks";
 import { Alert, Field, Input, Select } from "./ui";
 
@@ -11,9 +11,11 @@ export default function BankAccountFields({ bank, number, onChange }: { bank: st
   const [name, setName] = useState<string | null>(null);
   const [lookup, setLookup] = useState<"idle" | "busy" | "error">("idle");
   const [msg, setMsg] = useState<string | null>(null);
+  const [manual, setManual] = useState(false);  // lookup service down (sandbox): let the user type the name
+  const [typed, setTyped] = useState("");
 
   useEffect(() => {
-    setName(null); setMsg(null);
+    setName(null); setMsg(null); setManual(false);
     if (!bank || number.length !== 10) { setLookup("idle"); return; }
     let live = true;
     setLookup("busy");
@@ -21,7 +23,11 @@ export default function BankAccountFields({ bank, number, onChange }: { bank: st
       try {
         const r = await api<{ account_name: string }>(`/banks/resolve?bank_code=${encodeURIComponent(bank)}&account_number=${number}`);
         if (live) { setName(r.account_name); setLookup("idle"); onChange(bank, number, r.account_name); }
-      } catch (e) { if (live) { setLookup("error"); setMsg(e instanceof Error ? e.message : "Lookup failed"); onChange(bank, number, null); } }
+      } catch (e) {
+        if (!live) return;
+        setLookup("error"); setMsg(e instanceof Error ? e.message : "Lookup failed"); onChange(bank, number, null);
+        if (e instanceof ApiError && e.code === "PROVIDER_UNAVAILABLE") setManual(true);
+      }
     }, 400);
     return () => { live = false; clearTimeout(t); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -40,8 +46,13 @@ export default function BankAccountFields({ bank, number, onChange }: { bank: st
       <div aria-live="polite" className="min-h-6 text-sm">
         {lookup === "busy" && <span className="text-muted">Checking account…</span>}
         {name && <span className="flex items-center gap-1.5 font-medium text-emerald-700"><CheckCircle2 className="h-4 w-4" aria-hidden /> {name}</span>}
-        {lookup === "error" && <span className="text-red-700">{msg}</span>}
+        {lookup === "error" && <span className="text-bad">{msg}</span>}
       </div>
+      {manual && (
+        <Field label="Account name (as on their bank account)" hint="The bank's name check is unavailable in test mode right now. We'll save this name as unverified.">
+          {(id, d) => <Input id={id} aria-describedby={d} value={typed} onChange={(e) => { setTyped(e.target.value); onChange(bank, number, e.target.value.trim().length >= 2 ? e.target.value.trim() : null); }} />}
+        </Field>
+      )}
     </div>
   );
 }

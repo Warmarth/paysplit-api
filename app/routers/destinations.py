@@ -189,6 +189,8 @@ class BeneficiaryIn(BaseModel):
     bank_code: Annotated[str, StringConstraints(pattern=r"^\w{2,10}$")]
     account_number: Annotated[str, StringConstraints(pattern=r"^\d{10}$")]
     narration: Annotated[str, StringConstraints(strip_whitespace=True, max_length=100)] | None = None
+    account_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=100)] | None = None
+    # ^ only used when the provider's lookup is unavailable in TEST mode; stored as unverified
 
 
 class BeneficiaryPatch(BaseModel):
@@ -214,19 +216,31 @@ def get_beneficiary(conn, user_id, bid) -> dict:
     return b
 
 
-def _validate_account(payments, bank_code: str, account_number: str) -> tuple[str, str, str]:
-    """Returns (bank_name, account_name, recipient_code) or raises a user-facing error."""
+def _validate_account(payments, bank_code: str, account_number: str, typed_name: str | None = None) -> tuple[str, str, str | None, bool]:
+    """Returns (bank_name, account_name, recipient_code, verified) or raises a user-facing error."""
+    from ..services.provisioning import sandbox_fallback_allowed
     try:
         banks = {b["code"]: b["name"] for b in payments.list_banks()}
         if bank_code not in banks:
             raise HTTPException(422, {"code": "UNSUPPORTED_BANK", "message": "Choose a supported bank."})
-        account_name = payments.resolve_account(account_number, bank_code)
-        recipient = payments.create_recipient(name=account_name, account_number=account_number, bank_code=bank_code)
+        try:
+            account_name, verified = payments.resolve_account(account_number, bank_code), True
+        except PaymentError as e:
+            # Paystack test mode rate-limits lookups. In TEST mode only, accept the name the user typed, flagged unverified.
+            if e.definitive or not typed_name or not sandbox_fallback_allowed():
+                raise
+            account_name, verified = typed_name, False
+        try:
+            recipient = payments.create_recipient(name=account_name, account_number=account_number, bank_code=bank_code)
+        except PaymentError:
+            if verified or not sandbox_fallback_allowed():
+                raise
+            recipient = None  # rule will be skipped with a clear reason until payout details are re-checked
+        return banks[bank_code], account_name, recipient, verified
     except PaymentError as e:
         if e.definitive:
             raise HTTPException(422, {"code": "ACCOUNT_NOT_FOUND", "message": "We couldn't verify that account. Check the number and bank."})
         raise HTTPException(503, {"code": "PROVIDER_UNAVAILABLE", "message": "Account verification is temporarily unavailable. Try again shortly."})
-    return banks[bank_code], account_name, recipient
 
 
 @router.get("/beneficiaries")
@@ -241,12 +255,12 @@ def create_beneficiary(request: Request, body: BeneficiaryIn, user: dict = Depen
                        payments=Depends(get_payments)):
     if conn.execute("SELECT count(*) AS n FROM beneficiaries WHERE user_id=%s AND deleted_at IS NULL", (user["id"],)).fetchone()["n"] >= 50:
         raise HTTPException(422, "You can have up to 50 beneficiaries")
-    bank_name, account_name, recipient = _validate_account(payments, body.bank_code, body.account_number)
+    bank_name, account_name, recipient, verified = _validate_account(payments, body.bank_code, body.account_number, body.account_name)
     b = conn.execute(
         "INSERT INTO beneficiaries (user_id, name, category, bank_code, bank_name, account_number, account_name, "
-        "account_name_verified, narration, provider_recipient) VALUES (%s,%s,%s,%s,%s,%s,%s,true,%s,%s) RETURNING *",
+        "account_name_verified, narration, provider_recipient) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
         (user["id"], body.name, body.category, body.bank_code, bank_name, body.account_number, account_name,
-         body.narration, recipient)).fetchone()
+         verified, body.narration, recipient)).fetchone()
     audit("beneficiary_created", request, actor_id=user["id"], entity_type="beneficiary", entity_id=b["id"], conn=conn)
     return beneficiary_view(conn, b)
 
@@ -271,7 +285,7 @@ def update_beneficiary(bid: UUID, body: BeneficiaryPatch, request: Request, user
     if (bank_code, number) != (b["bank_code"], b["account_number"]):  # critical change: re-validate (FR-12)
         if conn.execute("SELECT 1 FROM transactions WHERE beneficiary_id=%s AND status='PENDING'", (bid,)).fetchone():
             raise HTTPException(409, "Wait for pending transfers to finish before changing bank details")
-        bank_name, account_name, recipient = _validate_account(payments, bank_code, number)
+        bank_name, account_name, recipient, _ = _validate_account(payments, bank_code, number)
         audit("beneficiary_bank_changed", request, actor_id=user["id"], entity_type="beneficiary", entity_id=bid, conn=conn)
     b = conn.execute(
         "UPDATE beneficiaries SET name=%s, category=%s, narration=%s, bank_code=%s, bank_name=%s, account_number=%s, "

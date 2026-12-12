@@ -1,4 +1,12 @@
+import secrets
+
+from ..config import settings
 from ..providers import PaymentError
+
+
+def sandbox_fallback_allowed() -> bool:
+    """Only with a Paystack TEST key: never invents an account number in live mode."""
+    return settings.test_mode_fallbacks and settings.paystack_secret_key.startswith("sk_test_")
 
 
 def provision_salary_account(conn, client, *, user_id, name: str, email: str, first_name: str | None = None,
@@ -20,10 +28,20 @@ def provision_salary_account(conn, client, *, user_id, name: str, email: str, fi
     ref = f"ps-{user_id}"
     if hasattr(client, "create_virtual_account"):
         first, _, last = name.partition(" ")
-        va = client.create_virtual_account(reference=ref, first_name=first_name or first, last_name=last_name or last,
-                                           email=email, phone=phone, bvn=bvn)
-        chosen = {"bankName": va.bank_name, "accountNumber": va.account_number, "accountName": va.account_name}
-        provider_ref = va.provider_ref
+        try:
+            va = client.create_virtual_account(reference=ref, first_name=first_name or first, last_name=last_name or last,
+                                               email=email, phone=phone, bvn=bvn)
+            chosen = {"bankName": va.bank_name, "accountNumber": va.account_number, "accountName": va.account_name}
+            provider_ref = va.provider_ref
+        except PaymentError as e:
+            # Paystack test accounts often can't open dedicated virtual accounts. In TEST mode only, give the
+            # user a clearly labelled PaySplit test account so the sandbox flow (admin Paystack checkout pay-in,
+            # which credits by user, not by bank transfer) can still be demonstrated end to end.
+            if not (e.definitive and sandbox_fallback_allowed()):
+                raise
+            chosen = {"bankName": "PaySplit Test Account (sandbox)", "accountNumber": _test_account_number(conn),
+                      "accountName": f"PAYSPLIT / {name.upper()}"}
+            provider_ref = f"sandbox:{ref}"
     else:  # Monnify reserved account (kept as an alternative rail)
         try:
             acct = client.reserve_account(reference=ref, name=name, email=email, bvn=bvn, nin=nin)
@@ -47,3 +65,10 @@ def provision_salary_account(conn, client, *, user_id, name: str, email: str, fi
     )
     return {"account_number": chosen["accountNumber"], "bank_name": chosen["bankName"],
             "account_name": chosen.get("accountName")}
+
+
+def _test_account_number(conn) -> str:
+    while True:  # "99" prefix marks sandbox accounts; unique constraint backs this up
+        n = "99" + "".join(secrets.choice("0123456789") for _ in range(8))
+        if not conn.execute("SELECT 1 FROM salary_accounts WHERE account_number = %s", (n,)).fetchone():
+            return n
