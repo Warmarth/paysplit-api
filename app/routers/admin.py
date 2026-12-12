@@ -170,6 +170,43 @@ def get_payin(pid: UUID, admin: dict = Depends(admin_only), conn=Depends(get_con
     return out
 
 
+def reconcile_payin(conn, payments, p: dict) -> str:
+    """Asks Paystack directly whether a checkout was paid, so a missed webhook can't strand a pay-in.
+    Uses the same handler as the webhook, so crediting stays idempotent either way."""
+    from ..services.payins import handle_charge_success
+    data = payments.verify_charge(p["reference"])
+    if not data:
+        return "not_found"
+    if data.get("status") != "success":
+        return str(data.get("status") or "pending")
+    meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
+    data = {**data, "metadata": {**meta, "paysplit_payin_id": str(p["id"])}}
+    return handle_charge_success(conn, data)
+
+
+@router.post("/payins/{pid}/check")
+@limiter.limit("20/minute")
+def check_payin(request: Request, pid: UUID, admin: dict = Depends(admin_only), conn=Depends(get_conn),
+                payments=Depends(get_payments)):
+    p = conn.execute("SELECT * FROM admin_payins WHERE id=%s", (pid,)).fetchone()
+    if not p:
+        raise HTTPException(404, "Pay-in not found")
+    if p["status"] != "SUBMITTED":
+        return {"result": "already processed", "status": p["status"]}
+    try:
+        result = reconcile_payin(conn, payments, p)
+    except PaymentError:
+        raise HTTPException(503, {"code": "PROVIDER_UNAVAILABLE", "message": "Couldn't reach Paystack. Try again shortly."})
+    audit("admin_payin_checked", request, actor_id=admin["id"], entity_type="admin_payin", entity_id=pid, conn=conn, result=result)
+    conn.commit()
+    from ..services.notify import flush_emails
+    from ..services.transfers import dispatch_pending
+    dispatch_pending(payments, p["user_id"])
+    flush_emails()
+    status = conn.execute("SELECT status FROM admin_payins WHERE id=%s", (pid,)).fetchone()["status"]
+    return {"result": result, "status": status}
+
+
 class AdminProfileIn(BaseModel):
     first_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None = None
     last_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)] | None = None

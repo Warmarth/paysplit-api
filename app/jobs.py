@@ -48,6 +48,22 @@ def reminders_and_summaries(today: date | None = None) -> int:
     return n
 
 
+def reconcile_payins() -> int:
+    """Catches admin pay-ins whose Paystack webhook never arrived (wrong URL, outage)."""
+    from .routers.admin import reconcile_payin
+    n = 0
+    with pool.connection() as c:
+        for p in c.execute("SELECT * FROM admin_payins WHERE status='SUBMITTED' AND created_at > now() - interval '1 day' "
+                           "AND created_at < now() - interval '1 minute' ORDER BY created_at LIMIT 20").fetchall():
+            try:
+                with c.transaction():
+                    if reconcile_payin(c, get_payments(), p) == "credited":
+                        n += 1
+            except Exception:
+                log.exception("pay-in reconcile failed for %s", p["id"])
+    return n
+
+
 def tick() -> dict:
     with pool.connection() as c:
         got = c.execute("SELECT pg_try_advisory_lock(%s) AS ok", (LOCK_KEY,)).fetchone()["ok"]
@@ -55,6 +71,7 @@ def tick() -> dict:
             return {"skipped": "another instance holds the lock"}
         try:
             out = {"transfers": dispatch_pending(get_payments(), older_than_s=120)}
+            out["payins"] = reconcile_payins()
             out["reminders"] = reminders_and_summaries()
             out["emails"] = flush_emails()
             return out

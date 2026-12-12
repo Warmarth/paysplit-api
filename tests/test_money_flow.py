@@ -368,3 +368,32 @@ def test_sandbox_fallbacks_salary_account_and_unverified_beneficiary(client, con
                 provision_salary_account(conn, fake, user_id=uid2, name="A B", email="a@b.c")
     finally:
         settings.paystack_secret_key = old
+
+
+def test_admin_payin_reconciles_without_webhook(client, conn, fake):
+    _, uid = login_new_user(client)
+    approve(conn, uid)
+    w = client.post("/wallets", json={"name": "Save", "category": "SAVINGS"}).json()
+    client.post("/rules", json={"name": "Save", "destination_type": "WALLET", "destination_id": w["id"],
+                                "method": "PERCENTAGE", "value": 5_000, "priority": 1, "activate": True})
+    from app.security import hash_password
+    email = f"admin-{uuid.uuid4().hex[:6]}@t.dev"
+    conn.execute("INSERT INTO users (email,password_hash,first_name,last_name,role,email_verified_at) VALUES (%s,%s,'Ad','Min','ADMIN',now())",
+                 (email, hash_password("Adm1nPassword!")))
+    conn.commit()
+    client.cookies.clear()
+    client.post("/auth/admin/login", json={"email": email, "password": "Adm1nPassword!"})
+    started = client.post("/admin/payins", json={"user_id": uid, "amount_minor": 100_000_00}).json()
+
+    fake.verify_charge = lambda ref: None
+    assert client.post(f"/admin/payins/{started['id']}/check").json()["status"] == "SUBMITTED"
+    fake.verify_charge = lambda ref: {"id": 991, "reference": ref, "status": "success", "amount": 100_000_00, "metadata": {}}
+    r = client.post(f"/admin/payins/{started['id']}/check").json()
+    assert r["result"] == "credited" and r["status"] == "CONFIRMED"
+    # a late webhook for the same payment is a no-op
+    body = json.dumps({"event": "charge.success", "data": {"id": 991, "reference": started["reference"], "status": "success",
+                       "amount": 100_000_00, "metadata": {"paysplit_payin_id": str(started["id"])}}}).encode()
+    sig = hmac.new(settings.paystack_secret_key.encode(), body, hashlib.sha512).hexdigest()
+    client.post("/webhooks/paystack", content=body, headers={"x-paystack-signature": sig})
+    assert conn.execute("SELECT count(*) AS n FROM transactions WHERE user_id=%s AND type='SALARY_IN'", (uid,)).fetchone()["n"] == 1
+    assert client.get(f"/admin/payins/{started['id']}").json()["execution"]["allocated_minor"] == 50_000_00

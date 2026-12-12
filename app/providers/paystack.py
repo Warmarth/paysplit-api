@@ -94,6 +94,15 @@ class PaystackClient:
         return TransferResult(normalize_transfer_status(data.get("status")), data.get("transfer_code"),
                               data.get("reason") if normalize_transfer_status(data.get("status")) == "FAILED" else None)
 
+    def verify_charge(self, reference) -> dict | None:
+        """Paystack's own record of a checkout payment (same shape as the charge.success webhook data)."""
+        try:
+            return self._req("GET", f"/transaction/verify/{reference}")
+        except PaymentError as e:
+            if e.status in (400, 404):
+                return None
+            raise
+
     # ---- admin test pay-in (hosted checkout, paid with a Paystack test card) ----
     def start_test_payin(self, *, reference, email, amount_minor, metadata, callback_url) -> str:
         body = {"email": email, "amount": amount_minor, "reference": reference, "currency": "NGN", "metadata": metadata}
