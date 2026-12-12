@@ -138,7 +138,7 @@ export default function Onboarding() {
                     </label>))}
                 </div>
               </fieldset>
-              <Field label={idType === "BVN" ? "Bank Verification Number" : "National Identification Number"} hint="11 digits">
+              <Field label={idType === "BVN" ? "Bank Verification Number" : "National Identification Number"} hint={idNumber.length === 11 ? "11 digits ✓" : `${idNumber.length} of 11 digits entered`}>
                 {(id, d) => <Input id={id} aria-describedby={d} inputMode="numeric" autoComplete="off" maxLength={11} value={idNumber} onChange={(e) => setIdNumber(e.target.value.replace(/\D/g, ""))} required />}</Field>
               <div><p className="mb-2 text-sm font-medium">Liveness selfie</p><SelfieCapture value={selfie} onChange={setSelfie} /></div>
               <div className="flex gap-2">
