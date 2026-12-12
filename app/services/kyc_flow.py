@@ -4,6 +4,7 @@ Nothing here stores the BVN/NIN or the selfie: they live in memory for one reque
 Provider outages raise ProviderUnavailable and the surrounding DB transaction rolls back,
 so a user is never left half-verified.
 """
+from concurrent.futures import ThreadPoolExecutor
 import re
 from dataclasses import dataclass, field
 
@@ -48,15 +49,20 @@ def run_verification(conn, dojah, monnify, user: dict, id_type: str, id_number: 
                           salary_account=_existing_salary_account(conn, user["id"]))
 
     reasons: list[str] = []
+    # The two Dojah checks are independent, so run them at the same time: the user waits for
+    # the slower one instead of both back to back.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        identity_f = pool.submit(dojah.verify_selfie, id_type, id_number, selfie_b64, settings.kyc_selfie_threshold)
+        liveness_f = pool.submit(dojah.liveness, selfie_b64)
     try:
-        identity = dojah.verify_selfie(id_type, id_number, selfie_b64, settings.kyc_selfie_threshold)
+        identity = identity_f.result()
     except DojahError as e:
         if e.status not in (400, 404):  # 401/402/424/429/5xx/network = our or their outage, not the user's fault
             raise ProviderUnavailable() from e
         identity = None
         reasons.append("ID_OR_PHOTO_REJECTED")
     try:
-        liveness = dojah.liveness(selfie_b64)
+        liveness = liveness_f.result()
     except DojahError as e:
         if e.status != 400:
             raise ProviderUnavailable() from e
