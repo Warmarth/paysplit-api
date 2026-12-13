@@ -33,7 +33,7 @@ product where **money correctness and auditability** matter more than anything e
 | **GitHub Actions** | CI (pytest against real Postgres, TypeScript check, production build) and a 15-minute cron | Free. The cron wakes the free Render instance so transfer reconciliation and reminders run even when nobody is using the app. |
 | **Sentry** (optional, free) | Error tracking | Enabled by setting `SENTRY_DSN`. `send_default_pii=False`. |
 | **Structured JSON logs + request IDs** | Observability | Every request logs method, path, status and latency with an `X-Request-ID`, never bodies or PII. |
-| **pytest** | Tests | 107 tests, including an end-to-end money flow: the PRD's ₦600k example, insufficient funds, replayed webhooks, failed/reversed transfers, reconcile-before-retry, double-run guards, ownership isolation, and statements reconciling with the ledger. |
+| **pytest** | Tests | 109 tests, including an end-to-end money flow: the PRD's ₦600k example, insufficient funds, replayed webhooks, failed/reversed transfers, reconcile-before-retry, double-run guards, ownership isolation, and statements reconciling with the ledger. |
 | **ReportLab** | PDF receipts and statements | Pure-Python and free, so it needs no headless browser on a free host. |
 
 ## Key trade-offs

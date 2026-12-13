@@ -9,6 +9,7 @@ rules in priority order, keeps the remainder in the salary account, and records 
 - **Integrations (all real sandboxes):** Paystack test mode (virtual accounts, bank lookup, transfers, webhooks, checkout),
   Dojah sandbox (BVN/NIN + selfie match + liveness), Resend/Brevo (email)
 - **Tool choices and reasoning:** [`docs/TOOLS.md`](docs/TOOLS.md)
+- **Project notes (architecture, Figma comparison, PRD gaps, testing checklist, setup gotchas):** [`docs/PROJECT_NOTES.md`](docs/PROJECT_NOTES.md)
 
 ---
 
@@ -20,7 +21,7 @@ Requirements: Python 3.12+, Node 20+, PostgreSQL 14+.
 # API
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env              # set DATABASE_URL, JWT_SECRET, PAYSTACK_SECRET_KEY, DOJAH_*, RESEND_API_KEY
+cp .env.example .env              # set DATABASE_URL, JWT_SECRET, PAYSTACK_SECRET_KEY, DOJAH_*, BREVO_API_KEY, EMAIL_FROM
 python -m app.migrate             # applies migrations/*.sql once each
 uvicorn app.main:app --reload     # http://localhost:8000/docs
 
@@ -35,10 +36,21 @@ ADMIN_PASSWORD='Str0ngAdminPass' python -m scripts.create_admin admin@example.co
 
 Without an email key, verification codes are printed in the API log (dev only).
 
+To mark an email verified by hand, or to create a ready-to-use test user (for example while email is down):
+```bash
+python -m scripts.verify_email someone@example.com
+DEMO_PASSWORD='Str0ngPassw0rd1' python -m scripts.verify_email someone@example.com --create First Last
+```
+To run these against the live database from your laptop (Render's Shell is paid-only), put the Neon URL in front:
+`DATABASE_URL='<neon-url>' JWT_SECRET=x python -m scripts.create_admin …`
+
+**Email with Brevo:** use an *API* key (API keys tab, not SMTP), verify the sender address, set
+`EMAIL_FROM='PaySplit <that-address>'`, and turn off **Security → Authorised IPs** blocking, because Render has no fixed IP.
+
 ### Tests
 
 ```bash
-TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/paysplit_test pytest      # 107 tests
+TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/paysplit_test pytest      # 109 tests
 cd web && npx tsc --noEmit && npm run build
 ```
 
@@ -58,7 +70,7 @@ The tests run against a real Postgres, because the database triggers (balanced, 
 | Scheduler | GitHub Actions cron in `ci.yml` | Calls `POST /internal/tick` every 15 min (secrets `API_URL`, `CRON_SECRET`) so a sleeping free instance still reconciles transfers |
 
 On Render set `FRONTEND_ORIGIN` to the Vercel URL, plus your `PAYSTACK_SECRET_KEY`, `DOJAH_APP_ID`, `DOJAH_SECRET_KEY`,
-`RESEND_API_KEY` and `DATABASE_URL`. `JWT_SECRET` and `CRON_SECRET` are generated.
+`BREVO_API_KEY`, `EMAIL_FROM` and `DATABASE_URL`. `JWT_SECRET` and `CRON_SECRET` are generated.
 
 ---
 
