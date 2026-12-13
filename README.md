@@ -9,7 +9,6 @@ rules in priority order, keeps the remainder in the salary account, and records 
 - **Integrations (all real sandboxes):** Paystack test mode (virtual accounts, bank lookup, transfers, webhooks, checkout),
   Dojah sandbox (BVN/NIN + selfie match + liveness), Resend/Brevo (email)
 - **Tool choices and reasoning:** [`docs/TOOLS.md`](docs/TOOLS.md)
-- **Project notes (architecture, Figma comparison, PRD gaps, testing checklist, setup gotchas):** [`docs/PROJECT_NOTES.md`](docs/PROJECT_NOTES.md)
 
 ---
 
