@@ -21,6 +21,7 @@ class PaystackClient:
     def __init__(self, http: httpx.Client | None = None):
         self._http = http or httpx.Client(base_url="https://api.paystack.co", timeout=20)
         self._banks: tuple[float, list[dict]] | None = None
+        self._resolved: dict[tuple[str, str], tuple[float, str]] = {}
 
     def _req(self, method: str, path: str, **kw) -> dict:
         if not settings.paystack_secret_key:
@@ -48,10 +49,19 @@ class PaystackClient:
         return banks
 
     def resolve_account(self, account_number: str, bank_code: str) -> str:
+        # The form looks the name up as you type, then saving checks it again. Paystack test mode rate-limits
+        # lookups, so reuse a recent successful answer instead of spending a second call on it.
+        key = (bank_code, account_number)
+        hit = self._resolved.get(key)
+        if hit and time.time() - hit[0] < 900:
+            return hit[1]
         data = self._req("GET", "/bank/resolve", params={"account_number": account_number, "bank_code": bank_code})
         name = data.get("account_name")
         if not name:
             raise PaymentError(422, "Could not resolve account name")
+        if len(self._resolved) > 5000:
+            self._resolved.clear()
+        self._resolved[key] = (time.time(), name)
         return name
 
     # ---- dedicated virtual (salary) account ----

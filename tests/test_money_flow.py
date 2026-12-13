@@ -397,3 +397,14 @@ def test_admin_payin_reconciles_without_webhook(client, conn, fake):
     client.post("/webhooks/paystack", content=body, headers={"x-paystack-signature": sig})
     assert conn.execute("SELECT count(*) AS n FROM transactions WHERE user_id=%s AND type='SALARY_IN'", (uid,)).fetchone()["n"] == 1
     assert client.get(f"/admin/payins/{started['id']}").json()["execution"]["allocated_minor"] == 50_000_00
+
+
+def test_sandbox_beneficiary_saves_when_paystack_refuses_recipient(client, conn, fake):
+    login_new_user(client)
+
+    def refuse(**kw):
+        raise PaymentError(400, "Account details invalid in test mode")
+    fake.create_recipient = refuse
+    b = client.post("/beneficiaries", json={"name": "Me", "category": "PERSONAL", "bank_code": "058", "account_number": "0123456789"})
+    assert b.status_code == 201, b.text
+    assert b.json()["account_name_verified"] is True and b.json()["payout_ready"] is False

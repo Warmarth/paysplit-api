@@ -1,4 +1,5 @@
 """Wallets, beneficiaries and bank lookup. Every query is scoped to the signed-in user."""
+import logging
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -15,6 +16,7 @@ from ..services.ledger import Entry, InsufficientFunds, get_balance, post_transa
 from ..services.splits import salary_account_id
 
 router = APIRouter(tags=["wallets & beneficiaries"])
+log = logging.getLogger("beneficiaries")
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 LongText = Annotated[str, StringConstraints(strip_whitespace=True, max_length=280)]
@@ -232,14 +234,18 @@ def _validate_account(payments, bank_code: str, account_number: str, typed_name:
             account_name, verified = typed_name, False
         try:
             recipient = payments.create_recipient(name=account_name, account_number=account_number, bank_code=bank_code)
-        except PaymentError:
-            if verified or not sandbox_fallback_allowed():
+        except PaymentError as e:
+            # Test mode sometimes refuses to register real accounts as payout recipients. In TEST mode only,
+            # still save the beneficiary; its rule is skipped with a clear reason until payout is set up.
+            if not sandbox_fallback_allowed():
                 raise
-            recipient = None  # rule will be skipped with a clear reason until payout details are re-checked
+            log.warning("transfer recipient not created (HTTP %s): saving beneficiary without payout details", e.status)
+            recipient = None
         return banks[bank_code], account_name, recipient, verified
     except PaymentError as e:
+        log.warning("beneficiary validation failed (HTTP %s): %s", e.status, e)
         if e.definitive:
-            raise HTTPException(422, {"code": "ACCOUNT_NOT_FOUND", "message": "We couldn't verify that account. Check the number and bank."})
+            raise HTTPException(422, {"code": "ACCOUNT_NOT_FOUND", "message": f"We couldn't verify that account ({e}). Check the number and bank."})
         raise HTTPException(503, {"code": "PROVIDER_UNAVAILABLE", "message": "Account verification is temporarily unavailable. Try again shortly."})
 
 
