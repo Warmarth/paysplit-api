@@ -30,8 +30,8 @@ function Splits() {
     if (!pv?.salary) return;
     setBusy(true); setErr(null);
     try {
-      const ex = await api<Execution>("/splits/run", { method: "POST", json: { salary_transaction_id: pv.salary.transaction_id } });
-      router.push(`/splits/${ex.id}`);
+      const execution = await api<Execution>("/splits/run", { method: "POST", json: { salary_transaction_id: pv.salary.transaction_id } });
+      router.push(`/splits/${execution.id}`);
     } catch (e) { setErr(e instanceof Error ? e.message : "Couldn't run the split"); await refreshPv(); } finally { setBusy(false); }
   }
 

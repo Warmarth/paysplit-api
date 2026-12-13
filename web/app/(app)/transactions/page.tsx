@@ -12,7 +12,7 @@ import { Button, Empty, ErrorState, Field, Input, Modal, PageHeader, Pager, Pane
 type Tab = "ALL" | "WALLET_ALLOCATION" | "BENEFICIARY_TRANSFER";
 
 function Transactions() {
-  const params = useSearchParams();
+  const searchParams = useSearchParams();
   const [tab, setTab] = useState<Tab>("ALL");
   const [f, setF] = useState({ type: "", status: "", from: "", to: "" });
   const [q, setQ] = useState("");
@@ -21,19 +21,19 @@ function Transactions() {
   const [stmt, setStmt] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
   const [range, setRange] = useState({ from: today.slice(0, 8) + "01", to: today });
-  useEffect(() => { const t = setTimeout(() => { setDq(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const timer = setTimeout(() => { setDq(q); setPage(1); }, 300); return () => clearTimeout(timer); }, [q]);
 
   const qs = useMemo(() => {
-    const p = new URLSearchParams({ page: String(page), limit: "10" });
+    const query = new URLSearchParams({ page: String(page), limit: "10" });
     const type = tab === "ALL" ? f.type : tab;
-    if (type) p.set("type", type);
-    if (f.status) p.set("status", f.status);
-    if (f.from) p.set("from", f.from);
-    if (f.to) p.set("to", f.to);
-    if (dq) p.set("q", dq);
-    ["wallet_id", "beneficiary_id"].forEach((k) => params.get(k) && p.set(k, params.get(k)!));
-    return p.toString();
-  }, [f, page, params, tab, dq]);
+    if (type) query.set("type", type);
+    if (f.status) query.set("status", f.status);
+    if (f.from) query.set("from", f.from);
+    if (f.to) query.set("to", f.to);
+    if (dq) query.set("q", dq);
+    ["wallet_id", "beneficiary_id"].forEach((key) => { const value = searchParams.get(key); if (value) query.set(key, value); });
+    return query.toString();
+  }, [f, page, searchParams, tab, dq]);
   const { data, error, mutate } = useApi<{ items: Txn[]; total: number; limit: number }>(`/transactions?${qs}`);
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => { setPage(1); setF({ ...f, [k]: e.target.value }); };
 

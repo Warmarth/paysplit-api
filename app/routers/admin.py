@@ -20,8 +20,8 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 admin_only = require_role("ADMIN")
 
 
-def mask(n: str | None) -> str | None:
-    return ("******" + n[-4:]) if n else None
+def mask(number: str | None) -> str | None:
+    return ("******" + number[-4:]) if number else None
 
 
 @router.get("/overview")
@@ -51,33 +51,33 @@ def users(q: str | None = Query(None, max_length=80), page: int = Query(1, ge=1)
         args += [f"%{q}%"] * 3
     total = conn.execute(f"SELECT count(*) AS n FROM ({sql}) x", args).fetchone()["n"]
     rows = conn.execute(sql + " ORDER BY u.created_at DESC LIMIT %s OFFSET %s", [*args, limit, (page - 1) * limit]).fetchall()
-    for r in rows:
-        r["payin_eligible"] = r["kyc_status"] == "APPROVED" and r["has_salary_account"]
-        r["payin_ineligible_reason"] = None if r["payin_eligible"] else (
-            "Identity not verified" if r["kyc_status"] != "APPROVED" else "No salary account yet")
+    for row in rows:
+        row["payin_eligible"] = row["kyc_status"] == "APPROVED" and row["has_salary_account"]
+        row["payin_ineligible_reason"] = None if row["payin_eligible"] else (
+            "Identity not verified" if row["kyc_status"] != "APPROVED" else "No salary account yet")
     return {"items": rows, "total": total, "page": page, "limit": limit}
 
 
 @router.get("/users/{user_id}")
 def user_detail(user_id: UUID, request: Request, admin: dict = Depends(admin_only), conn=Depends(get_conn)):
-    u = conn.execute("SELECT id, email, first_name, last_name, country, phone, expected_salary_day, created_at, email_verified_at "
+    customer = conn.execute("SELECT id, email, first_name, last_name, country, phone, expected_salary_day, created_at, email_verified_at "
                      "FROM users WHERE id=%s AND role='USER'", (user_id,)).fetchone()
-    if not u:
+    if not customer:
         raise HTTPException(404, "User not found")
     audit("admin_viewed_user", request, actor_id=admin["id"], entity_type="user", entity_id=user_id, conn=conn)
-    sa = conn.execute("SELECT account_id, bank_name, account_number, account_name FROM salary_accounts WHERE user_id=%s", (user_id,)).fetchone()
+    salary_account = conn.execute("SELECT account_id, bank_name, account_number, account_name FROM salary_accounts WHERE user_id=%s", (user_id,)).fetchone()
     wallets = conn.execute("SELECT id, name, category, target_minor, account_id, deleted_at FROM wallets WHERE user_id=%s ORDER BY created_at",
                            (user_id,)).fetchall()
-    for w in wallets:
-        w["balance_minor"] = get_balance(conn, w.pop("account_id"))
+    for wallet in wallets:
+        wallet["balance_minor"] = get_balance(conn, wallet.pop("account_id"))
     return {
-        "user": u,
+        "user": customer,
         "kyc": conn.execute("SELECT overall_status, identity_status, liveness_status, id_type, id_masked, updated_at FROM kyc WHERE user_id=%s",
                             (user_id,)).fetchone(),
-        "salary_account": None if not sa else {"bank_name": sa["bank_name"], "account_number": sa["account_number"],
-                                               "account_name": sa["account_name"], "balance_minor": get_balance(conn, sa["account_id"])},
+        "salary_account": None if not salary_account else {"bank_name": salary_account["bank_name"], "account_number": salary_account["account_number"],
+                                               "account_name": salary_account["account_name"], "balance_minor": get_balance(conn, salary_account["account_id"])},
         "wallets": wallets,
-        "beneficiaries": [{**b, "account_number": mask(b["account_number"])} for b in conn.execute(
+        "beneficiaries": [{**beneficiary, "account_number": mask(beneficiary["account_number"])} for beneficiary in conn.execute(
             "SELECT id, name, category, bank_name, account_number, account_name, deleted_at FROM beneficiaries WHERE user_id=%s ORDER BY created_at",
             (user_id,)).fetchall()],
         "rules": conn.execute("""SELECT r.id, r.name, r.method, r.value, r.priority, r.status, r.deleted_at,
@@ -86,7 +86,7 @@ def user_detail(user_id: UUID, request: Request, admin: dict = Depends(admin_onl
                                  WHERE r.user_id=%s ORDER BY r.priority, r.created_at""", (user_id,)).fetchall(),
         "salary_transactions": conn.execute("SELECT id, reference, status, amount_minor, is_test, provider_ref, created_at FROM transactions "
                                             "WHERE user_id=%s AND type='SALARY_IN' ORDER BY created_at DESC LIMIT 50", (user_id,)).fetchall(),
-        "executions": [execution_view(conn, e, with_items=True) for e in conn.execute(
+        "executions": [execution_view(conn, execution, with_items=True) for execution in conn.execute(
             "SELECT * FROM split_executions WHERE user_id=%s ORDER BY created_at DESC LIMIT 20", (user_id,)).fetchall()],
     }
 
@@ -122,65 +122,65 @@ def start_payin(request: Request, body: PayinIn, admin: dict = Depends(admin_onl
                 payments=Depends(get_payments)):
     """Starts a REAL Paystack test-mode payment for the user's salary. Nothing is credited here: the
     salary is credited (and split) only when Paystack's signed charge.success webhook confirms it."""
-    u = conn.execute("""SELECT u.id, u.email, k.overall_status, s.account_number FROM users u
+    customer = conn.execute("""SELECT u.id, u.email, k.overall_status, s.account_number FROM users u
                         LEFT JOIN kyc k ON k.user_id=u.id LEFT JOIN salary_accounts s ON s.user_id=u.id
                         WHERE u.id=%s AND u.role='USER'""", (body.user_id,)).fetchone()
-    if not u:
+    if not customer:
         raise HTTPException(404, "User not found")
-    if u["overall_status"] != "APPROVED" or not u["account_number"]:
+    if customer["overall_status"] != "APPROVED" or not customer["account_number"]:
         raise HTTPException(422, {"code": "NOT_ELIGIBLE", "message": "Only verified users with a salary account can receive a test pay-in."})
-    pid, ref = uuid4(), f"psin_{uuid4().hex[:20]}"
+    payin_id, reference = uuid4(), f"psin_{uuid4().hex[:20]}"
     try:
-        url = payments.start_test_payin(reference=ref, email=admin["email"], amount_minor=body.amount_minor,
-                                        metadata={"paysplit_payin_id": str(pid), "purpose": "test_salary"},
-                                        callback_url=f"{settings.frontend_origin}/admin/payins/{pid}")
+        url = payments.start_test_payin(reference=reference, email=admin["email"], amount_minor=body.amount_minor,
+                                        metadata={"paysplit_payin_id": str(payin_id), "purpose": "test_salary"},
+                                        callback_url=f"{settings.frontend_origin}/admin/payins/{payin_id}")
     except PaymentError:
         raise HTTPException(503, {"code": "PROVIDER_UNAVAILABLE", "message": "Paystack is unavailable. Try again shortly."})
     conn.execute("INSERT INTO admin_payins (id, admin_id, user_id, amount_minor, provider_ref, reference, authorization_url) "
-                 "VALUES (%s,%s,%s,%s,%s,%s,%s)", (pid, admin["id"], body.user_id, body.amount_minor, ref, ref, url))
-    audit("admin_payin_started", request, actor_id=admin["id"], entity_type="admin_payin", entity_id=pid, conn=conn,
+                 "VALUES (%s,%s,%s,%s,%s,%s,%s)", (payin_id, admin["id"], body.user_id, body.amount_minor, reference, reference, url))
+    audit("admin_payin_started", request, actor_id=admin["id"], entity_type="admin_payin", entity_id=payin_id, conn=conn,
           user_id=str(body.user_id), amount_minor=body.amount_minor)
-    return {"id": pid, "reference": ref, "authorization_url": url, "status": "SUBMITTED"}
+    return {"id": payin_id, "reference": reference, "authorization_url": url, "status": "SUBMITTED"}
 
 
-def payin_view(conn, p: dict) -> dict:
-    out = {k: p[k] for k in ("id", "user_id", "amount_minor", "reference", "status", "created_at", "authorization_url")}
-    out["user"] = conn.execute("SELECT email, first_name, last_name FROM users WHERE id=%s", (p["user_id"],)).fetchone()
-    out["admin"] = conn.execute("SELECT email FROM users WHERE id=%s", (p["admin_id"],)).fetchone()["email"]
-    ex = conn.execute("SELECT * FROM split_executions WHERE salary_txn_id=%s", (p["transaction_id"],)).fetchone() if p["transaction_id"] else None
-    out["execution"] = execution_view(conn, ex, with_items=True) if ex else None
+def payin_view(conn, payin: dict) -> dict:
+    out = {k: payin[k] for k in ("id", "user_id", "amount_minor", "reference", "status", "created_at", "authorization_url")}
+    out["user"] = conn.execute("SELECT email, first_name, last_name FROM users WHERE id=%s", (payin["user_id"],)).fetchone()
+    out["admin"] = conn.execute("SELECT email FROM users WHERE id=%s", (payin["admin_id"],)).fetchone()["email"]
+    execution = conn.execute("SELECT * FROM split_executions WHERE salary_txn_id=%s", (payin["transaction_id"],)).fetchone() if payin["transaction_id"] else None
+    out["execution"] = execution_view(conn, execution, with_items=True) if execution else None
     return out
 
 
 @router.get("/payins")
 def list_payins(admin: dict = Depends(admin_only), conn=Depends(get_conn)):
-    return {"items": [payin_view(conn, p) for p in conn.execute("SELECT * FROM admin_payins ORDER BY created_at DESC LIMIT 50").fetchall()]}
+    return {"items": [payin_view(conn, payin) for payin in conn.execute("SELECT * FROM admin_payins ORDER BY created_at DESC LIMIT 50").fetchall()]}
 
 
 @router.get("/payins/{pid}")
 def get_payin(pid: UUID, admin: dict = Depends(admin_only), conn=Depends(get_conn)):
-    p = conn.execute("SELECT * FROM admin_payins WHERE id=%s", (pid,)).fetchone()
-    if not p:
+    payin = conn.execute("SELECT * FROM admin_payins WHERE id=%s", (pid,)).fetchone()
+    if not payin:
         raise HTTPException(404, "Pay-in not found")
-    out = payin_view(conn, p)
+    out = payin_view(conn, payin)
     out["active_rules"] = conn.execute(
         """SELECT r.name, r.method, r.value, r.priority, COALESCE(w.name, b.name) AS destination_name
            FROM split_rules r LEFT JOIN wallets w ON w.id=r.wallet_id LEFT JOIN beneficiaries b ON b.id=r.beneficiary_id
-           WHERE r.user_id=%s AND r.status='ACTIVE' AND r.deleted_at IS NULL ORDER BY r.priority, r.created_at""", (p["user_id"],)).fetchall()
+           WHERE r.user_id=%s AND r.status='ACTIVE' AND r.deleted_at IS NULL ORDER BY r.priority, r.created_at""", (payin["user_id"],)).fetchall()
     return out
 
 
-def reconcile_payin(conn, payments, p: dict) -> str:
+def reconcile_payin(conn, payments, payin: dict) -> str:
     """Asks Paystack directly whether a checkout was paid, so a missed webhook can't strand a pay-in.
     Uses the same handler as the webhook, so crediting stays idempotent either way."""
     from ..services.payins import handle_charge_success
-    data = payments.verify_charge(p["reference"])
+    data = payments.verify_charge(payin["reference"])
     if not data:
         return "not_found"
     if data.get("status") != "success":
         return str(data.get("status") or "pending")
     meta = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
-    data = {**data, "metadata": {**meta, "paysplit_payin_id": str(p["id"])}}
+    data = {**data, "metadata": {**meta, "paysplit_payin_id": str(payin["id"])}}
     return handle_charge_success(conn, data)
 
 
@@ -188,20 +188,20 @@ def reconcile_payin(conn, payments, p: dict) -> str:
 @limiter.limit("20/minute")
 def check_payin(request: Request, pid: UUID, admin: dict = Depends(admin_only), conn=Depends(get_conn),
                 payments=Depends(get_payments)):
-    p = conn.execute("SELECT * FROM admin_payins WHERE id=%s", (pid,)).fetchone()
-    if not p:
+    payin = conn.execute("SELECT * FROM admin_payins WHERE id=%s", (pid,)).fetchone()
+    if not payin:
         raise HTTPException(404, "Pay-in not found")
-    if p["status"] != "SUBMITTED":
-        return {"result": "already processed", "status": p["status"]}
+    if payin["status"] != "SUBMITTED":
+        return {"result": "already processed", "status": payin["status"]}
     try:
-        result = reconcile_payin(conn, payments, p)
+        result = reconcile_payin(conn, payments, payin)
     except PaymentError:
         raise HTTPException(503, {"code": "PROVIDER_UNAVAILABLE", "message": "Couldn't reach Paystack. Try again shortly."})
     audit("admin_payin_checked", request, actor_id=admin["id"], entity_type="admin_payin", entity_id=pid, conn=conn, result=result)
     conn.commit()
     from ..services.notify import flush_emails
     from ..services.transfers import dispatch_pending
-    dispatch_pending(payments, p["user_id"])
+    dispatch_pending(payments, payin["user_id"])
     flush_emails()
     status = conn.execute("SELECT status FROM admin_payins WHERE id=%s", (pid,)).fetchone()["status"]
     return {"result": result, "status": status}

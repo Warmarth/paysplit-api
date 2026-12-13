@@ -12,7 +12,6 @@ Ticks:
 """
 import logging
 import threading
-import time
 from datetime import date, timedelta
 
 from .clients import get_payments
@@ -28,40 +27,40 @@ LOCK_KEY = 815_022  # arbitrary, app-wide
 
 def reminders_and_summaries(today: date | None = None) -> int:
     today = today or date.today()
-    n = 0
-    with pool.connection() as c:
-        for u in c.execute("SELECT u.id, u.expected_salary_day FROM users u JOIN salary_accounts s ON s.user_id=u.id "
+    created = 0
+    with pool.connection() as conn:
+        for user in conn.execute("SELECT u.id, u.expected_salary_day FROM users u JOIN salary_accounts s ON s.user_id=u.id "
                            "WHERE u.expected_salary_day IS NOT NULL").fetchall():
-            nxt = next_expected_salary_date(u["expected_salary_day"], today)
+            nxt = next_expected_salary_date(user["expected_salary_day"], today)
             if nxt == today + timedelta(days=1):
-                n += notify(c, u["id"], "SALARY_REMINDER", "Salary expected tomorrow",
+                created += notify(conn, user["id"], "SALARY_REMINDER", "Salary expected tomorrow",
                             "Your salary is expected tomorrow. Your active split rules will run when it arrives.",
-                            f"reminder:{u['id']}:{nxt:%Y-%m}")
+                            f"reminder:{user['id']}:{nxt:%Y-%m}")
         if today.day == 1:
             first_prev = (today - timedelta(days=1)).replace(day=1)
-            for r in c.execute("""SELECT user_id, count(*) AS runs, SUM(salary_minor)::bigint AS salary, SUM(allocated_minor)::bigint AS allocated
+            for summary in conn.execute("""SELECT user_id, count(*) AS runs, SUM(salary_minor)::bigint AS salary, SUM(allocated_minor)::bigint AS allocated
                                   FROM split_executions WHERE created_at >= %s AND created_at < %s GROUP BY user_id""",
                                (first_prev, today)).fetchall():
-                n += notify(c, r["user_id"], "MONTHLY_SUMMARY", f"Your {first_prev:%B} split summary",
-                            f"{r['runs']} split(s) ran on {naira(r['salary'])} of salary; {naira(r['allocated'])} was allocated.",
-                            f"summary:{r['user_id']}:{first_prev:%Y-%m}")
-    return n
+                created += notify(conn, summary["user_id"], "MONTHLY_SUMMARY", f"Your {first_prev:%B} split summary",
+                            f"{summary['runs']} split(s) ran on {naira(summary['salary'])} of salary; {naira(summary['allocated'])} was allocated.",
+                            f"summary:{summary['user_id']}:{first_prev:%Y-%m}")
+    return created
 
 
 def reconcile_payins() -> int:
     """Catches admin pay-ins whose Paystack webhook never arrived (wrong URL, outage)."""
     from .routers.admin import reconcile_payin
-    n = 0
-    with pool.connection() as c:
-        for p in c.execute("SELECT * FROM admin_payins WHERE status='SUBMITTED' AND created_at > now() - interval '1 day' "
+    credited = 0
+    with pool.connection() as conn:
+        for payin in conn.execute("SELECT * FROM admin_payins WHERE status='SUBMITTED' AND created_at > now() - interval '1 day' "
                            "AND created_at < now() - interval '1 minute' ORDER BY created_at LIMIT 20").fetchall():
             try:
-                with c.transaction():
-                    if reconcile_payin(c, get_payments(), p) == "credited":
-                        n += 1
+                with conn.transaction():
+                    if reconcile_payin(conn, get_payments(), payin) == "credited":
+                        credited += 1
             except Exception:
-                log.exception("pay-in reconcile failed for %s", p["id"])
-    return n
+                log.exception("pay-in reconcile failed for %s", payin["id"])
+    return credited
 
 
 def tick() -> dict:

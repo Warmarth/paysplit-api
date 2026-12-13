@@ -30,7 +30,7 @@ const STEPS: [string, string, string][] = [
   ["has_active_rule", "Create and activate a split rule", "/rules/new"],
 ];
 
-const short = (m: number) => naira(m).replace(/\.00$/, "");
+const short = (month: number) => naira(month).replace(/\.00$/, "");
 
 function greeting() {
   const h = Number(new Date().toLocaleString("en-NG", { hour: "numeric", hour12: false, timeZone: "Africa/Lagos" }));
@@ -39,15 +39,15 @@ function greeting() {
 
 /** Salary partition donut: wallets (blue), beneficiaries (black), remaining (grey). */
 function Donut({ wallets, beneficiaries, salary }: { wallets: number; beneficiaries: number; salary: number }) {
-  const r = 70, c = 2 * Math.PI * r;
-  const w = salary ? wallets / salary : 0, b = salary ? beneficiaries / salary : 0;
+  const radius = 70, circumference = 2 * Math.PI * radius;
+  const walletShare = salary ? wallets / salary : 0, beneficiaryShare = salary ? beneficiaries / salary : 0;
   const remaining = Math.max(salary - wallets - beneficiaries, 0);
   return (
     <figure className="relative mx-auto grid h-56 w-56 place-items-center">
       <svg viewBox="0 0 180 180" className="absolute inset-0 -rotate-90" role="img" aria-label={`Wallets ${short(wallets)}, beneficiaries ${short(beneficiaries)}, remaining ${short(remaining)}`}>
-        <circle cx="90" cy="90" r={r} fill="none" stroke="#e5e7eb" strokeWidth="10" />
-        {w > 0 && <circle cx="90" cy="90" r={r} fill="none" stroke="#33a7f5" strokeWidth="10" strokeDasharray={`${w * c} ${c}`} strokeLinecap="round" />}
-        {b > 0 && <circle cx="90" cy="90" r={r} fill="none" stroke="#171918" strokeWidth="10" strokeDasharray={`${b * c} ${c}`} strokeDashoffset={-w * c} strokeLinecap="round" />}
+        <circle cx="90" cy="90" r={radius} fill="none" stroke="#e5e7eb" strokeWidth="10" />
+        {walletShare > 0 && <circle cx="90" cy="90" r={radius} fill="none" stroke="#33a7f5" strokeWidth="10" strokeDasharray={`${walletShare * circumference} ${circumference}`} strokeLinecap="round" />}
+        {beneficiaryShare > 0 && <circle cx="90" cy="90" r={radius} fill="none" stroke="#171918" strokeWidth="10" strokeDasharray={`${beneficiaryShare * circumference} ${circumference}`} strokeDashoffset={-walletShare * circumference} strokeLinecap="round" />}
         <circle cx="90" cy="90" r={58} fill="none" stroke="#d1d5db" strokeWidth="1" strokeDasharray="4 4" />
       </svg>
       <figcaption className="text-center">
@@ -63,37 +63,37 @@ function Donut({ wallets, beneficiaries, salary }: { wallets: number; beneficiar
 function CashFlow({ splits }: { splits: Execution[] }) {
   const months = useMemo(() => {
     const now = new Date();
-    const out: { key: string; label: string; wallets: number; benes: number }[] = [];
+    const months: { key: string; label: string; wallets: number; benes: number }[] = [];
     for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      out.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleString("en-NG", { month: "short", year: "2-digit" }), wallets: 0, benes: 0 });
+      const dash = new Date(now.getFullYear(), now.getMonth() - i, 1);
+      months.push({ key: `${dash.getFullYear()}-${dash.getMonth()}`, label: dash.toLocaleString("en-NG", { month: "short", year: "2-digit" }), wallets: 0, benes: 0 });
     }
-    for (const s of splits) {
-      const d = new Date(s.created_at);
-      const m = out.find((o) => o.key === `${d.getFullYear()}-${d.getMonth()}`);
-      if (m) { m.wallets += s.to_wallets; m.benes += s.to_beneficiaries; }
+    for (const split of splits) {
+      const dash = new Date(split.created_at);
+      const month = months.find((o) => o.key === `${dash.getFullYear()}-${dash.getMonth()}`);
+      if (month) { month.wallets += split.to_wallets; month.benes += split.to_beneficiaries; }
     }
-    return out;
+    return months;
   }, [splits]);
-  const max = Math.max(1, ...months.map((m) => Math.max(m.wallets, m.benes)));
+  const max = Math.max(1, ...months.map((month) => Math.max(month.wallets, month.benes)));
   return (
     <div>
       <div className="relative grid h-64 grid-cols-6 gap-3 border-b border-line">
         <div aria-hidden className="absolute inset-x-0 top-1/2 border-t border-dashed border-slate-400" />
-        {months.map((m) => (
-          <div key={m.key} className="relative flex h-full flex-col items-center justify-center">
+        {months.map((month) => (
+          <div key={month.key} className="relative flex h-full flex-col items-center justify-center">
             <div className="flex h-1/2 w-full items-end justify-center">
-              <div className="w-3/4 rounded-t-xl bg-gradient-to-b from-brand-500 to-brand-200" style={{ height: `${(m.wallets / max) * 100}%` }}
-                title={`${m.label}: ${short(m.wallets)} to wallets`} />
+              <div className="w-3/4 rounded-t-xl bg-gradient-to-b from-brand-500 to-brand-200" style={{ height: `${(month.wallets / max) * 100}%` }}
+                title={`${month.label}: ${short(month.wallets)} to wallets`} />
             </div>
             <div className="flex h-1/2 w-full items-start justify-center">
-              <div className="w-3/4 rounded-b-xl bg-ink" style={{ height: `${(m.benes / max) * 100}%` }} title={`${m.label}: ${short(m.benes)} to beneficiaries`} />
+              <div className="w-3/4 rounded-b-xl bg-ink" style={{ height: `${(month.benes / max) * 100}%` }} title={`${month.label}: ${short(month.benes)} to beneficiaries`} />
             </div>
           </div>))}
       </div>
-      <div className="mt-2 grid grid-cols-6 gap-3 text-center text-xs text-muted">{months.map((m) => <span key={m.key}>{m.label}</span>)}</div>
+      <div className="mt-2 grid grid-cols-6 gap-3 text-center text-xs text-muted">{months.map((month) => <span key={month.key}>{month.label}</span>)}</div>
       <table className="sr-only"><caption>Monthly split cash flow</caption><thead><tr><th>Month</th><th>To wallets</th><th>To beneficiaries</th></tr></thead>
-        <tbody>{months.map((m) => <tr key={m.key}><td>{m.label}</td><td>{short(m.wallets)}</td><td>{short(m.benes)}</td></tr>)}</tbody></table>
+        <tbody>{months.map((month) => <tr key={month.key}><td>{month.label}</td><td>{short(month.wallets)}</td><td>{short(month.benes)}</td></tr>)}</tbody></table>
     </div>
   );
 }
@@ -119,7 +119,6 @@ export default function Dashboard() {
 
   return (
     <div className="-mx-4 -mt-6 lg:-mx-9">
-      {/* Hero */}
       <section className="hero-dark relative overflow-hidden px-4 pb-6 pt-24 text-white lg:px-9">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-end justify-between gap-6">
           <div>
@@ -141,7 +140,6 @@ export default function Dashboard() {
       </section>
 
       <div className="mx-auto max-w-[1440px] px-4 lg:px-9">
-        {/* Balance + stats */}
         <div className="grid items-end gap-4 py-5 lg:grid-cols-[1.3fr_1fr_1fr_1fr]">
           <div className="py-2">
             <p className="text-[15px]">Salary Account Balance</p>
@@ -163,7 +161,7 @@ export default function Dashboard() {
           <Link href="/destinations" className="stat-card block rounded-2xl p-5">
             <span className="flex items-center justify-between text-[15px]">Total in Wallets <ChevronRight className="h-4 w-4" aria-hidden /></span>
             <span className="mt-6 block text-3xl tabular">{short(d.total_wallet_balance_minor)}</span>
-            <span className="mt-1 flex justify-between text-sm text-muted"><span>{d.wallets.length} wallet{d.wallets.length === 1 ? "" : "s"}</span><span>{d.wallets.filter((w) => w.target_minor).length} with targets</span></span>
+            <span className="mt-1 flex justify-between text-sm text-muted"><span>{d.wallets.length} wallet{d.wallets.length === 1 ? "" : "s"}</span><span>{d.wallets.filter((walletShare) => walletShare.target_minor).length} with targets</span></span>
           </Link>
           <Link href="/settings" className="stat-card block rounded-2xl p-5">
             <span className="flex items-center justify-between text-[15px]">Expected Next Split Run <ChevronRight className="h-4 w-4" aria-hidden /></span>
@@ -217,11 +215,11 @@ export default function Dashboard() {
               <section className="rounded-3xl border border-line bg-slate-50 p-2">
                 <Link href="/destinations?tab=wallets" className="flex items-center justify-between px-3 py-2"><h2 className="text-lg">Wallets</h2><ChevronRight className="h-5 w-5" aria-hidden /></Link>
                 {d.wallets.length === 0 ? <div className="rounded-2xl bg-white p-4"><Empty title="No wallets yet" action={<LinkButton href="/wallets/new">Create wallet</LinkButton>} /></div> : (
-                  <ul className="space-y-1">{d.wallets.slice(0, 4).map((w, i) => (
-                    <li key={w.id}><Link href={`/wallets/${w.id}`} className={cx("flex items-center gap-3 rounded-2xl bg-gradient-to-r to-white p-3", ["from-green-50", "from-red-50", "from-violet-50", "from-sky-50"][i % 4])}>
-                      <WalletIconBadge category={w.category} size="h-10 w-10" />
-                      <span className="min-w-0 flex-1"><span className="block truncate">{w.name}</span><span className="text-xs text-muted">{w.category[0] + w.category.slice(1).toLowerCase()}</span></span>
-                      <span className="text-lg tabular">{short(w.balance_minor)}</span></Link></li>))}</ul>)}
+                  <ul className="space-y-1">{d.wallets.slice(0, 4).map((walletShare, i) => (
+                    <li key={walletShare.id}><Link href={`/wallets/${walletShare.id}`} className={cx("flex items-center gap-3 rounded-2xl bg-gradient-to-r to-white p-3", ["from-green-50", "from-red-50", "from-violet-50", "from-sky-50"][i % 4])}>
+                      <WalletIconBadge category={walletShare.category} size="h-10 w-10" />
+                      <span className="min-w-0 flex-1"><span className="block truncate">{walletShare.name}</span><span className="text-xs text-muted">{walletShare.category[0] + walletShare.category.slice(1).toLowerCase()}</span></span>
+                      <span className="text-lg tabular">{short(walletShare.balance_minor)}</span></Link></li>))}</ul>)}
               </section>
             </div>
           </div>

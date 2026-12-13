@@ -79,9 +79,9 @@ export default function Onboarding() {
     if (!selfie) return setErr("Take a selfie first.");
     setBusy(true); setErr(null); setReasons([]);
     try {
-      const out = await api<{ status: string; reasons: string[] }>("/kyc/verify", { method: "POST", json: { id_type: idType, id_number: idNumber, selfie_image: selfie } });
-      setReasons(out.reasons || []);
-      if (out.status !== "APPROVED") setSelfie(null);
+      const result = await api<{ status: string; reasons: string[] }>("/kyc/verify", { method: "POST", json: { id_type: idType, id_number: idNumber, selfie_image: selfie } });
+      setReasons(result.reasons || []);
+      if (result.status !== "APPROVED") setSelfie(null);
       await Promise.all([refreshProfile(), refreshKyc(), refreshDash()]);
     } catch (e) {
       setErr(e instanceof ApiError && e.status === 503 ? "Verification is temporarily unavailable. Nothing was saved, so you can try again in a moment." : e instanceof Error ? e.message : "Verification failed");

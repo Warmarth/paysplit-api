@@ -38,14 +38,14 @@ class DojahClient:
 
     def _post(self, path: str, body: dict) -> dict:
         try:
-            r = self._http.post(path, json=body,
+            response = self._http.post(path, json=body,
                                 headers={"Authorization": settings.dojah_secret_key, "AppId": settings.dojah_app_id})
         except httpx.HTTPError:
             raise DojahError(None, "network error")
-        if r.status_code != 200:
-            raise DojahError(r.status_code, f"HTTP {r.status_code}")
+        if response.status_code != 200:
+            raise DojahError(response.status_code, f"HTTP {response.status_code}")
         try:
-            return r.json().get("entity") or {}
+            return response.json().get("entity") or {}
         except (ValueError, AttributeError):
             raise DojahError(200, "invalid response")
 

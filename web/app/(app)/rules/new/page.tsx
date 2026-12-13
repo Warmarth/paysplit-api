@@ -29,8 +29,8 @@ function NewRule() {
     if (!review) return;
     setBusy(activate ? "activate" : "draft"); setErr(null);
     try {
-      const r = await api<Rule>("/rules", { method: "POST", json: { ...review, activate } });
-      router.push(`/rules/${r.id}`);
+      const rule = await api<Rule>("/rules", { method: "POST", json: { ...review, activate } });
+      router.push(`/rules/${rule.id}`);
     } catch (e) {
       if (e instanceof ApiError && e.code === "RULE_EXISTS") { const rid = (e.detail as { rule_id?: string })?.rule_id; if (rid) return router.replace(`/rules/${rid}?existing=1`); }
       setErr(e instanceof Error ? e.message : "Couldn't save the rule"); setBusy(null);
@@ -42,7 +42,7 @@ function NewRule() {
       <PageHeader title={review ? "Review your rule" : "New split rule"} back={{ href: "/rules", label: "Split rules" }} />
       <Card>
         {!review ? (
-          <RuleForm draft={draft} setDraft={setDraft} lockDestination={!!preId} submitLabel="Review rule" onSubmit={() => { const p = toPayload(draft); if (typeof p !== "string") setReview(p); }} />
+          <RuleForm draft={draft} setDraft={setDraft} lockDestination={!!preId} submitLabel="Review rule" onSubmit={() => { const payload = toPayload(draft); if (typeof payload !== "string") setReview(payload); }} />
         ) : (
           <div className="space-y-4">
             {err && <Alert tone="error">{err}</Alert>}

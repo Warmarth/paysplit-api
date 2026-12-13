@@ -8,17 +8,17 @@ import { Alert, Button, Field, Input, Select, cx } from "./ui";
 export type RuleDraft = { name: string; destination_type: "WALLET" | "BENEFICIARY"; destination_id: string; method: "FIXED" | "PERCENTAGE"; amount: string; priority: number };
 export type RulePayload = { name: string; destination_type: string; destination_id: string; method: string; value: number; priority: number };
 
-export function toPayload(d: RuleDraft): RulePayload | string {
-  if (!d.name.trim()) return "Give the rule a name";
-  if (!d.destination_id) return "Choose a destination";
+export function toPayload(draft: RuleDraft): RulePayload | string {
+  if (!draft.name.trim()) return "Give the rule a name";
+  if (!draft.destination_id) return "Choose a destination";
   let value: number | null;
-  if (d.method === "FIXED") value = toKobo(d.amount);
+  if (draft.method === "FIXED") value = toKobo(draft.amount);
   else {
-    const n = Number(d.amount);
-    value = /^\d+(\.\d{1,2})?$/.test(d.amount) && n > 0 && n <= 100 ? Math.round(n * 100) : null;  // basis points
+    const percent = Number(draft.amount);
+    value = /^\d+(\.\d{1,2})?$/.test(draft.amount) && percent > 0 && percent <= 100 ? Math.round(percent * 100) : null;  // basis points
   }
-  if (!value || value <= 0) return d.method === "FIXED" ? "Enter a valid amount" : "Enter a percentage between 0.01 and 100";
-  return { name: d.name.trim(), destination_type: d.destination_type, destination_id: d.destination_id, method: d.method, value, priority: d.priority };
+  if (!value || value <= 0) return draft.method === "FIXED" ? "Enter a valid amount" : "Enter a percentage between 0.01 and 100";
+  return { name: draft.name.trim(), destination_type: draft.destination_type, destination_id: draft.destination_id, method: draft.method, value, priority: draft.priority };
 }
 
 export function draftFromRule(r: { name: string; destination_type: "WALLET" | "BENEFICIARY"; destination_id: string; method: "FIXED" | "PERCENTAGE"; value: number; priority: number }): RuleDraft {
@@ -31,7 +31,7 @@ export function describe(p: { method: string; value: number }) {
 }
 
 export default function RuleForm({ draft, setDraft, lockDestination, onSubmit, submitLabel, busy, error }:
-  { draft: RuleDraft; setDraft: (d: RuleDraft) => void; lockDestination?: boolean; onSubmit: () => void; submitLabel: string; busy?: boolean; error?: string | null }) {
+  { draft: RuleDraft; setDraft: (draft: RuleDraft) => void; lockDestination?: boolean; onSubmit: () => void; submitLabel: string; busy?: boolean; error?: string | null }) {
   const { data: wallets } = useApi<{ items: Wallet[] }>("/wallets");
   const { data: benes } = useApi<{ items: Beneficiary[] }>("/beneficiaries");
   const [touched, setTouched] = useState(false);
@@ -55,7 +55,7 @@ export default function RuleForm({ draft, setDraft, lockDestination, onSubmit, s
         </div>
       </fieldset>
       <Field label="Destination" hint={options && options.length === 0 ? `You have no ${draft.destination_type === "WALLET" ? "wallets" : "beneficiaries"} yet.` : undefined}>
-        {(id, d) => <Select id={id} aria-describedby={d} value={draft.destination_id} disabled={lockDestination} onChange={(e) => set({ destination_id: e.target.value })}>
+        {(id, describedBy) => <Select id={id} aria-describedby={describedBy} value={draft.destination_id} disabled={lockDestination} onChange={(e) => set({ destination_id: e.target.value })}>
           <option value="">Select…</option>
           {options?.map((o) => <option key={o.id} value={o.id} disabled={!!o.rule && o.id !== draft.destination_id}>{o.name}{o.rule && o.id !== draft.destination_id ? " (already has a rule)" : ""}</option>)}
         </Select>}</Field>
@@ -70,9 +70,9 @@ export default function RuleForm({ draft, setDraft, lockDestination, onSubmit, s
         </div>
       </fieldset>
       <Field label={draft.method === "FIXED" ? "Amount (₦)" : "Percentage of salary"} hint={draft.method === "PERCENTAGE" ? "Calculated on the full salary received, before other rules run. Fractions of a kobo are rounded down." : "Sent in full only if enough is left when this rule's turn comes; otherwise it's skipped, never partly paid."}>
-        {(id, d) => <Input id={id} aria-describedby={d} inputMode="decimal" value={draft.amount} onChange={(e) => set({ amount: e.target.value })} placeholder={draft.method === "FIXED" ? "100000" : "10"} />}</Field>
+        {(id, describedBy) => <Input id={id} aria-describedby={describedBy} inputMode="decimal" value={draft.amount} onChange={(e) => set({ amount: e.target.value })} placeholder={draft.method === "FIXED" ? "100000" : "10"} />}</Field>
       <Field label="Priority" hint="1 runs first, 10 runs last. Equal priorities run in the order they were created.">
-        {(id, d) => <Select id={id} aria-describedby={d} value={draft.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>
+        {(id, describedBy) => <Select id={id} aria-describedby={describedBy} value={draft.priority} onChange={(e) => set({ priority: Number(e.target.value) })}>
           {Array.from({ length: 10 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1}{i === 0 ? " (highest)" : i === 9 ? " (lowest)" : ""}</option>)}
         </Select>}</Field>
       <Button type="submit" loading={busy}>{submitLabel}</Button>

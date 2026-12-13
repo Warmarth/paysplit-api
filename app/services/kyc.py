@@ -18,18 +18,18 @@ class KycRequired(Exception):
 
 
 def compute_overall(identity: str, liveness: str) -> str:
-    s = {identity, liveness}
-    if "REVERIFY_REQUIRED" in s:
+    statuses = {identity, liveness}
+    if "REVERIFY_REQUIRED" in statuses:
         return "REVERIFY_REQUIRED"
-    if "REJECTED" in s:
+    if "REJECTED" in statuses:
         return "REJECTED"
-    if "ACTION_REQUIRED" in s:
+    if "ACTION_REQUIRED" in statuses:
         return "ACTION_REQUIRED"
-    if "PENDING_REVIEW" in s:
+    if "PENDING_REVIEW" in statuses:
         return "PENDING_REVIEW"
-    if s == {"APPROVED"}:
+    if statuses == {"APPROVED"}:
         return "APPROVED"
-    if s == {"NOT_STARTED"}:
+    if statuses == {"NOT_STARTED"}:
         return "NOT_STARTED"
     return "IN_PROGRESS"
 

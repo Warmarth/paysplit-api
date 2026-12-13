@@ -141,14 +141,14 @@ export function Empty({ title, body, action, icon }: { title: string; body?: Rea
 }
 
 export function Alert({ tone = "info", children, title }: { tone?: "info" | "warn" | "error" | "success"; children: ReactNode; title?: string }) {
-  const t = {
+  const toneClass = {
     info: "border-brand-200 bg-brand-50 text-brand-800",
     warn: "border-amber-200 bg-amber-50 text-amber-900",
     error: "border-red-200 bg-red-50 text-red-900",
     success: "border-emerald-200 bg-emerald-50 text-emerald-900",
   }[tone];
   return (
-    <div role={tone === "error" ? "alert" : "status"} className={cx("rounded-xl border p-4 text-sm", t)}>
+    <div role={tone === "error" ? "alert" : "status"} className={cx("rounded-xl border p-4 text-sm", toneClass)}>
       {title && <p className="mb-1 font-semibold">{title}</p>}
       <div>{children}</div>
     </div>
@@ -190,10 +190,10 @@ export function CopyButton({ value, label = "Copy" }: { value: string; label?: s
 export function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const d = ref.current;
-    if (!d) return;
-    if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
   }, [open]);
   return (
     <dialog ref={ref} onClose={onClose} aria-labelledby="modal-title"

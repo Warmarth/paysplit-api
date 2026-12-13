@@ -3,11 +3,8 @@ import hmac
 import json
 import uuid
 
-import pytest
-from fastapi.testclient import TestClient
 
 from app.config import settings
-from app.main import app
 from app.services.ledger import get_balance
 
 

@@ -21,8 +21,8 @@ export default function NewWallet() {
     if (targetErr) return;
     setBusy(next); setErr(null);
     try {
-      const w = await api<Wallet>("/wallets", { method: "POST", json: { name: f.name, category: f.category, target_minor: targetKobo || null, description: f.description || null } });
-      router.push(next === "rule" ? `/rules/new?destination_type=WALLET&destination_id=${w.id}` : `/wallets/${w.id}`);
+      const wallet = await api<Wallet>("/wallets", { method: "POST", json: { name: f.name, category: f.category, target_minor: targetKobo || null, description: f.description || null } });
+      router.push(next === "rule" ? `/rules/new?destination_type=WALLET&destination_id=${wallet.id}` : `/wallets/${wallet.id}`);
     } catch (e) { setErr(e instanceof Error ? e.message : "Couldn't create wallet"); setBusy(null); }
   }
 

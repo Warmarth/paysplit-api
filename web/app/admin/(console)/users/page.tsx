@@ -13,7 +13,7 @@ export default function ManageUsers() {
   const [q, setQ] = useState("");
   const [dq, setDq] = useState("");
   const [page, setPage] = useState(1);
-  useEffect(() => { const t = setTimeout(() => { setDq(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const timer = setTimeout(() => { setDq(q); setPage(1); }, 300); return () => clearTimeout(timer); }, [q]);
   const { data, error, mutate } = useApi<{ items: U[]; total: number; limit: number }>(`/admin/users?page=${page}&limit=10&q=${encodeURIComponent(dq)}`);
   const [payFor, setPayFor] = useState<string | null>(null);
   return (

@@ -65,10 +65,10 @@ def preview(conn, user_id) -> dict:
     """What Run Now would do right now. Pure read: nothing is reserved."""
     salary = unsplit_salary(conn, user_id)
     rules = active_rules(conn, user_id)
-    acc = salary_account_id(conn, user_id)
-    if not salary or not acc:
+    salary_ledger_id = salary_account_id(conn, user_id)
+    if not salary or not salary_ledger_id:
         return {"eligible": False, "reason": "NO_UNSPLIT_SALARY", "items": [], "salary": None}
-    available = get_balance(conn, acc)
+    available = get_balance(conn, salary_ledger_id)
     plan = plan_split(salary["amount_minor"], _engine_rules(rules), available) if rules else None
     by_id = {str(r["id"]): r for r in rules}
     return {
@@ -121,17 +121,17 @@ def execute(conn, user_id, salary_txn_id, trigger: str, triggered_by=None) -> di
     rules = active_rules(conn, user_id)
     if not rules:
         raise SplitError("NO_ACTIVE_RULES", "Activate at least one split rule first.")
-    acc = salary_account_id(conn, user_id)
-    available = get_balance(conn, acc)
+    salary_ledger_id = salary_account_id(conn, user_id)
+    available = get_balance(conn, salary_ledger_id)
     plan = plan_split(salary["amount_minor"], _engine_rules(rules), available)
     by_id = {str(r["id"]): r for r in rules}
 
-    ex = conn.execute(
+    execution = conn.execute(
         "INSERT INTO split_executions (user_id, salary_txn_id, trigger, salary_minor, triggered_by) "
         "VALUES (%s,%s,%s,%s,%s) RETURNING id",
         (user_id, salary_txn_id, trigger, salary["amount_minor"], triggered_by),
     ).fetchone()
-    ex_id = ex["id"]
+    ex_id = execution["id"]
     payout = system_account(conn, "EXTERNAL_PAYOUT")
 
     for item in plan.items:
@@ -141,19 +141,19 @@ def execute(conn, user_id, salary_txn_id, trigger: str, triggered_by=None) -> di
             status, reason, allocated = "SKIPPED_OTHER", "Beneficiary payout details are not set up", 0
         if status == "SUCCESS":
             common = dict(user_id=user_id, amount_minor=allocated, idempotency_key=f"split:{ex_id}:{rule['id']}",
-                          source_account_id=acc, execution_id=ex_id, rule_id=rule["id"])
+                          source_account_id=salary_ledger_id, execution_id=ex_id, rule_id=rule["id"])
             if rule["wallet_id"]:
-                res = post_transaction(conn, type="WALLET_ALLOCATION", status="SUCCESS",
-                                       entries=[Entry(acc, -allocated), Entry(rule["wallet_account_id"], allocated)],
+                posted = post_transaction(conn, type="WALLET_ALLOCATION", status="SUCCESS",
+                                       entries=[Entry(salary_ledger_id, -allocated), Entry(rule["wallet_account_id"], allocated)],
                                        dest_account_id=rule["wallet_account_id"], wallet_id=rule["wallet_id"],
                                        description=f"Split to {rule['wallet_name']} wallet", **common)
             else:
-                res = post_transaction(conn, type="BENEFICIARY_TRANSFER", status="PENDING",
-                                       entries=[Entry(acc, -allocated), Entry(payout, allocated)],
+                posted = post_transaction(conn, type="BENEFICIARY_TRANSFER", status="PENDING",
+                                       entries=[Entry(salary_ledger_id, -allocated), Entry(payout, allocated)],
                                        dest_account_id=payout, beneficiary_id=rule["beneficiary_id"],
                                        description=f"Transfer to {rule['beneficiary_name']}", **common)
                 status = "PENDING"
-            txn_id = res.transaction_id
+            txn_id = posted.transaction_id
         conn.execute(
             "INSERT INTO execution_items (execution_id, rule_id, rule_snapshot, priority, requested_minor, "
             "available_minor, allocated_minor, status, reason, transaction_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
@@ -170,7 +170,7 @@ def execute(conn, user_id, salary_txn_id, trigger: str, triggered_by=None) -> di
 
 def recompute(conn, ex_id) -> str:
     """Derives the execution status from its items (FR-19) and notifies on a final status once."""
-    ex = conn.execute("SELECT * FROM split_executions WHERE id = %s FOR UPDATE", (ex_id,)).fetchone()
+    execution = conn.execute("SELECT * FROM split_executions WHERE id = %s FOR UPDATE", (ex_id,)).fetchone()
     items = conn.execute("SELECT status, allocated_minor FROM execution_items WHERE execution_id = %s", (ex_id,)).fetchall()
     st = [i["status"] for i in items]
     succeeded = sum(i["allocated_minor"] for i in items if i["status"] == "SUCCESS")
@@ -186,13 +186,13 @@ def recompute(conn, ex_id) -> str:
     conn.execute(
         "UPDATE split_executions SET status=%s, allocated_minor=%s, remaining_minor=%s, "
         "completed_at = CASE WHEN %s <> 'PENDING' THEN COALESCE(completed_at, now()) END WHERE id=%s",
-        (status, succeeded, ex["salary_minor"] - committed, status, ex_id),
+        (status, succeeded, execution["salary_minor"] - committed, status, ex_id),
     )
     if status != "PENDING":
         label = {"SUCCESSFUL": "completed", "PARTIALLY_COMPLETED": "partially completed", "FAILED": "failed"}[status]
-        notify(conn, ex["user_id"], "SPLIT_RESULT", f"Salary split {label}",
-               f"Your {naira(ex['salary_minor'])} salary split {label}: {naira(succeeded)} allocated, "
-               f"{naira(ex['salary_minor'] - committed)} left in your salary account.",
+        notify(conn, execution["user_id"], "SPLIT_RESULT", f"Salary split {label}",
+               f"Your {naira(execution['salary_minor'])} salary split {label}: {naira(succeeded)} allocated, "
+               f"{naira(execution['salary_minor'] - committed)} left in your salary account.",
                f"split:{ex_id}:{status}")
     return status
 

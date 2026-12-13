@@ -32,8 +32,8 @@ def next_expected_salary_date(day: int | None, today: date | None = None) -> dat
     def clamp(y: int, m: int) -> date:
         return date(y, m, min(day, calendar.monthrange(y, m)[1]))
 
-    d = clamp(today.year, today.month)
-    if d < today:
+    candidate = clamp(today.year, today.month)
+    if candidate < today:
         y, m = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
-        d = clamp(y, m)
-    return d
+        candidate = clamp(y, m)
+    return candidate

@@ -18,15 +18,15 @@ class ProfileIn(BaseModel):
 
 
 def view(conn, user: dict) -> dict:
-    k = kyc_service.get_status(conn, user["id"])
+    kyc = kyc_service.get_status(conn, user["id"])
     return {
         "id": user["id"], "email": user["email"], "first_name": user["first_name"], "last_name": user["last_name"],
         "country": user["country"], "phone": user["phone"],
         "expected_salary_day": user["expected_salary_day"],
         "next_expected_salary_date": next_expected_salary_date(user["expected_salary_day"]),
         "expected_salary_note": "Expected date only. A split runs when your salary is actually received.",
-        "kyc": {"status": k["overall_status"], "identity": k["identity_status"], "liveness": k["liveness_status"]},
-        "can_disburse": k["overall_status"] == "APPROVED",
+        "kyc": {"status": kyc["overall_status"], "identity": kyc["identity_status"], "liveness": kyc["liveness_status"]},
+        "can_disburse": kyc["overall_status"] == "APPROVED",
     }
 
 

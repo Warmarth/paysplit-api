@@ -17,8 +17,8 @@ def provision_salary_account(conn, client, *, user_id, name: str, email: str, fi
     Call right after KYC approval, passing the BVN/NIN the user just verified. Never store them.
     `client` is a PaymentProvider (create_virtual_account) or the legacy Monnify client (reserve_account).
     """
+    # Serializes provisioning per user without blocking foreign-key checks from other connections.
     conn.execute("SELECT id FROM users WHERE id = %s FOR NO KEY UPDATE", (user_id,))
-    # ^ serializes per user without blocking FK checks (audit_log etc.) from other connections
     existing = conn.execute(
         "SELECT account_number, bank_name, account_name FROM salary_accounts WHERE user_id = %s", (user_id,)
     ).fetchone()
@@ -69,6 +69,6 @@ def provision_salary_account(conn, client, *, user_id, name: str, email: str, fi
 
 def _test_account_number(conn) -> str:
     while True:  # "99" prefix marks sandbox accounts; unique constraint backs this up
-        n = "99" + "".join(secrets.choice("0123456789") for _ in range(8))
-        if not conn.execute("SELECT 1 FROM salary_accounts WHERE account_number = %s", (n,)).fetchone():
-            return n
+        candidate = "99" + "".join(secrets.choice("0123456789") for _ in range(8))
+        if not conn.execute("SELECT 1 FROM salary_accounts WHERE account_number = %s", (candidate,)).fetchone():
+            return candidate

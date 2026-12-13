@@ -36,29 +36,29 @@ TXN_SQL = """SELECT t.id, t.reference, t.type, t.status, t.amount_minor, t.fee_m
              WHERE t.user_id = %s"""
 
 
-def labels(t: dict) -> tuple[str, str]:
+def labels(txn: dict) -> tuple[str, str]:
     """Human source/destination for history rows and receipts (account numbers masked)."""
-    bene = f"{t['beneficiary_name']} · {t['bank_name']} ******{(t['account_number'] or '')[-4:]}" if t.get("beneficiary_name") else "Beneficiary"
+    bene = f"{txn['beneficiary_name']} · {txn['bank_name']} ******{(txn['account_number'] or '')[-4:]}" if txn.get("beneficiary_name") else "Beneficiary"
     return {
         "SALARY_IN": ("Employer / payer", "Salary account"),
-        "WALLET_ALLOCATION": ("Salary account", f"{t['wallet_name']} wallet"),
+        "WALLET_ALLOCATION": ("Salary account", f"{txn['wallet_name']} wallet"),
         "BENEFICIARY_TRANSFER": ("Salary account", bene),
-        "WALLET_TO_SALARY": (f"{t['wallet_name']} wallet", "Salary account"),
-        "REVERSAL": (bene if t.get("beneficiary_name") else "PaySplit", "Salary account"),
+        "WALLET_TO_SALARY": (f"{txn['wallet_name']} wallet", "Salary account"),
+        "REVERSAL": (bene if txn.get("beneficiary_name") else "PaySplit", "Salary account"),
         "FEE": ("Salary account", "PaySplit fees"),
-    }.get(t["type"], ("", ""))
+    }.get(txn["type"], ("", ""))
 
 
-def txn_view(t: dict) -> dict:
-    src, dst = labels(t)
-    status = t["status"]
-    display = "RETRYING" if status == "PENDING" and t["attempts"] > 1 else status  # normalized set incl. retrying
+def txn_view(txn: dict) -> dict:
+    src, dst = labels(txn)
+    status = txn["status"]
+    display = "RETRYING" if status == "PENDING" and txn["attempts"] > 1 else status
     keep = ("id", "reference", "type", "status", "amount_minor", "fee_minor", "currency", "description", "created_at",
             "updated_at", "provider_ref", "failure_reason", "is_test", "execution_id", "rule_id", "rule_name",
             "wallet_id", "beneficiary_id", "reverses_id")
-    out = {k: t[k] for k in keep}
+    out = {k: txn[k] for k in keep}
     out.update(source=src, destination=dst, display_status=display,
-               direction="IN" if t["type"] in ("SALARY_IN", "REVERSAL", "WALLET_TO_SALARY") else "OUT",
+               direction="IN" if txn["type"] in ("SALARY_IN", "REVERSAL", "WALLET_TO_SALARY") else "OUT",
                receipt_available=status == "SUCCESS")
     return out
 
@@ -74,50 +74,50 @@ def salary_awaited(day: int | None, last_received: date | None, today: date | No
 
 @router.get("/dashboard")
 def dashboard(user: dict = Depends(verified_user), conn=Depends(get_conn)):
-    uid = user["id"]
-    k = get_status(conn, uid)
-    sa = conn.execute("SELECT account_id, bank_name, account_number, account_name, status FROM salary_accounts WHERE user_id=%s",
-                      (uid,)).fetchone()
+    user_id = user["id"]
+    kyc = get_status(conn, user_id)
+    salary_account = conn.execute("SELECT account_id, bank_name, account_number, account_name, status FROM salary_accounts WHERE user_id=%s",
+                      (user_id,)).fetchone()
     month_start = date.today().replace(day=1)
     stats = conn.execute(
         """SELECT COALESCE(SUM(amount_minor) FILTER (WHERE type='SALARY_IN' AND status='SUCCESS'),0)::bigint AS salary_received,
                   COALESCE(SUM(amount_minor) FILTER (WHERE type IN ('WALLET_ALLOCATION','BENEFICIARY_TRANSFER') AND status='SUCCESS'),0)::bigint AS allocated,
                   COALESCE(SUM(amount_minor) FILTER (WHERE type='BENEFICIARY_TRANSFER' AND status='PENDING'),0)::bigint AS pending_out
-           FROM transactions WHERE user_id=%s AND created_at >= %s""", (uid, month_start)).fetchone()
+           FROM transactions WHERE user_id=%s AND created_at >= %s""", (user_id, month_start)).fetchone()
     wallets = conn.execute("SELECT id, name, category, account_id, target_minor FROM wallets WHERE user_id=%s AND deleted_at IS NULL ORDER BY created_at",
-                           (uid,)).fetchall()
-    wallet_items = [{"id": w["id"], "name": w["name"], "category": w["category"], "target_minor": w["target_minor"],
-                     "balance_minor": get_balance(conn, w["account_id"])} for w in wallets]
+                           (user_id,)).fetchall()
+    wallet_items = [{"id": wallet["id"], "name": wallet["name"], "category": wallet["category"], "target_minor": wallet["target_minor"],
+                     "balance_minor": get_balance(conn, wallet["account_id"])} for wallet in wallets]
     expected = next_expected_salary_date(user["expected_salary_day"])
-    pv = preview(conn, uid) if sa else {"eligible": False, "salary": None}
+    run_now_preview = preview(conn, user_id) if salary_account else {"eligible": False, "salary": None}
     steps = {"email_verified": True, "profile": bool(user["country"] and user["phone"]),
-             "kyc": k["overall_status"] == "APPROVED", "salary_account": bool(sa),
+             "kyc": kyc["overall_status"] == "APPROVED", "salary_account": bool(salary_account),
              "salary_day": bool(user["expected_salary_day"]),
-             "has_destination": bool(wallets) or bool(conn.execute("SELECT 1 FROM beneficiaries WHERE user_id=%s AND deleted_at IS NULL", (uid,)).fetchone()),
-             "has_active_rule": bool(conn.execute("SELECT 1 FROM split_rules WHERE user_id=%s AND status='ACTIVE' AND deleted_at IS NULL", (uid,)).fetchone())}
+             "has_destination": bool(wallets) or bool(conn.execute("SELECT 1 FROM beneficiaries WHERE user_id=%s AND deleted_at IS NULL", (user_id,)).fetchone()),
+             "has_active_rule": bool(conn.execute("SELECT 1 FROM split_rules WHERE user_id=%s AND status='ACTIVE' AND deleted_at IS NULL", (user_id,)).fetchone())}
     last_salary = conn.execute("SELECT created_at FROM transactions WHERE user_id=%s AND type='SALARY_IN' AND status='SUCCESS' ORDER BY created_at DESC LIMIT 1",
-                               (uid,)).fetchone()
+                               (user_id,)).fetchone()
     return {
         "user": {"first_name": user["first_name"], "last_name": user["last_name"], "email": user["email"]},
-        "kyc_status": k["overall_status"], "can_disburse": k["overall_status"] == "APPROVED",
+        "kyc_status": kyc["overall_status"], "can_disburse": kyc["overall_status"] == "APPROVED",
         "onboarding": steps,
-        "salary_account": None if not sa else {"bank_name": sa["bank_name"], "account_number": sa["account_number"],
-                                               "account_name": sa["account_name"], "status": sa["status"],
-                                               "balance_minor": get_balance(conn, sa["account_id"])},
+        "salary_account": None if not salary_account else {"bank_name": salary_account["bank_name"], "account_number": salary_account["account_number"],
+                                               "account_name": salary_account["account_name"], "status": salary_account["status"],
+                                               "balance_minor": get_balance(conn, salary_account["account_id"])},
         "period": {"label": f"{month_start:%B %Y}", "from": month_start},
         "salary_received_minor": stats["salary_received"], "allocated_minor": stats["allocated"],
         "pending_transfers_minor": stats["pending_out"],
-        "total_wallet_balance_minor": sum(w["balance_minor"] for w in wallet_items),
+        "total_wallet_balance_minor": sum(wallet["balance_minor"] for wallet in wallet_items),
         "next_expected_salary_date": expected,
         "salary_awaited": salary_awaited(user["expected_salary_day"], last_salary["created_at"].date() if last_salary else None),
         "expected_note": "Expected date only. A split runs when your salary is actually received.",
-        "run_now": {"available": bool(pv.get("eligible")) and k["overall_status"] == "APPROVED",
-                    "unsplit_salary_minor": (pv.get("salary") or {}).get("amount_minor")},
+        "run_now": {"available": bool(run_now_preview.get("eligible")) and kyc["overall_status"] == "APPROVED",
+                    "unsplit_salary_minor": (run_now_preview.get("salary") or {}).get("amount_minor")},
         "wallets": wallet_items,
         "recent_splits": conn.execute("SELECT id, status, trigger, salary_minor, allocated_minor, remaining_minor, created_at "
-                                      "FROM split_executions WHERE user_id=%s ORDER BY created_at DESC LIMIT 5", (uid,)).fetchall(),
-        "recent_transactions": [txn_view(t) for t in conn.execute(TXN_SQL + " ORDER BY t.created_at DESC LIMIT 6", (uid,)).fetchall()],
-        "unread_notifications": conn.execute("SELECT count(*) AS n FROM notifications WHERE user_id=%s AND read_at IS NULL", (uid,)).fetchone()["n"],
+                                      "FROM split_executions WHERE user_id=%s ORDER BY created_at DESC LIMIT 5", (user_id,)).fetchall(),
+        "recent_transactions": [txn_view(txn) for txn in conn.execute(TXN_SQL + " ORDER BY t.created_at DESC LIMIT 6", (user_id,)).fetchall()],
+        "unread_notifications": conn.execute("SELECT count(*) AS n FROM notifications WHERE user_id=%s AND read_at IS NULL", (user_id,)).fetchone()["n"],
     }
 
 
@@ -141,36 +141,36 @@ def history(type: TxnType | None = None, status: TxnStatus | None = None, wallet
         args += [f"%{q}%", f"%{q}%"]
     total = conn.execute(f"SELECT count(*) AS n FROM ({sql}) x", args).fetchone()["n"]
     rows = conn.execute(sql + " ORDER BY t.created_at DESC, t.id LIMIT %s OFFSET %s", [*args, limit, (page - 1) * limit]).fetchall()
-    return {"items": [txn_view(t) for t in rows], "page": page, "limit": limit, "total": total}
+    return {"items": [txn_view(txn) for txn in rows], "page": page, "limit": limit, "total": total}
 
 
 def get_txn(conn, user_id, txn_id) -> dict:
-    t = conn.execute(TXN_SQL + " AND t.id = %s", (user_id, txn_id)).fetchone()
-    if not t:
+    txn = conn.execute(TXN_SQL + " AND t.id = %s", (user_id, txn_id)).fetchone()
+    if not txn:
         raise HTTPException(404, "Transaction not found")
-    return t
+    return txn
 
 
 @router.get("/transactions/{txn_id}")
 def transaction_detail(txn_id: UUID, user: dict = Depends(verified_user), conn=Depends(get_conn)):
-    t = get_txn(conn, user["id"], txn_id)
-    out = txn_view(t)
-    out["next_step"] = ("The money has been returned to your salary account." if t["status"] in ("FAILED", "REVERSED")
-                        else "Waiting for the bank to confirm. We'll update this automatically." if t["status"] == "PENDING" else None)
+    txn = get_txn(conn, user["id"], txn_id)
+    out = txn_view(txn)
+    out["next_step"] = ("The money has been returned to your salary account." if txn["status"] in ("FAILED", "REVERSED")
+                        else "Waiting for the bank to confirm. We'll update this automatically." if txn["status"] == "PENDING" else None)
     out["related"] = conn.execute("SELECT id, reference, type, status, amount_minor FROM transactions WHERE reverses_id=%s OR id=%s",
-                                  (txn_id, t["reverses_id"])).fetchall()
+                                  (txn_id, txn["reverses_id"])).fetchall()
     return out
 
 
 @router.get("/transactions/{txn_id}/receipt")
 def receipt(txn_id: UUID, user: dict = Depends(verified_user), conn=Depends(get_conn)):
-    t = get_txn(conn, user["id"], txn_id)
-    if t["status"] != "SUCCESS":
+    txn = get_txn(conn, user["id"], txn_id)
+    if txn["status"] != "SUCCESS":
         raise HTTPException(409, "Receipts are available once a transaction succeeds")
-    src, dst = labels(t)
-    pdf = documents.receipt_pdf({**t, "source_label": src, "destination_label": dst}, f"{user['first_name']} {user['last_name']}")
+    src, dst = labels(txn)
+    pdf = documents.receipt_pdf({**txn, "source_label": src, "destination_label": dst}, f"{user['first_name']} {user['last_name']}")
     return Response(pdf, media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="PaySplit-receipt-{t["reference"]}.pdf"'})
+                    headers={"Content-Disposition": f'attachment; filename="PaySplit-receipt-{txn["reference"]}.pdf"'})
 
 
 @router.get("/statements")
@@ -179,19 +179,18 @@ def statement(request: Request, date_from: date = Query(alias="from"), date_to: 
               format: Literal["csv", "pdf"] = "csv", user: dict = Depends(verified_user), conn=Depends(get_conn)):
     if date_to < date_from or (date_to - date_from).days > 366:
         raise HTTPException(422, "Choose a period of up to one year")
-    acc = salary_account_id(conn, user["id"])
-    data = documents.statement_data(conn, user["id"], acc, date_from, date_to)
+    salary_ledger_id = salary_account_id(conn, user["id"])
+    data = documents.statement_data(conn, user["id"], salary_ledger_id, date_from, date_to)
     name = f"PaySplit-statement-{date_from}-to-{date_to}.{format}"
     audit("statement_downloaded", request, actor_id=user["id"], conn=conn, format=format)
     if format == "csv":
         return Response(documents.statement_csv(data), media_type="text/csv",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
-    sa = conn.execute("SELECT bank_name, account_number FROM salary_accounts WHERE user_id=%s", (user["id"],)).fetchone()
-    return Response(documents.statement_pdf(data, f"{user['first_name']} {user['last_name']}", sa), media_type="application/pdf",
+    salary_account = conn.execute("SELECT bank_name, account_number FROM salary_accounts WHERE user_id=%s", (user["id"],)).fetchone()
+    return Response(documents.statement_pdf(data, f"{user['first_name']} {user['last_name']}", salary_account), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
 
 
-# ------------------------------------------------------------------ notifications & settings
 @router.get("/notifications")
 def notifications(unread: bool = False, limit: int = Query(30, ge=1, le=100), user: dict = Depends(current_user),
                   conn=Depends(get_conn)):
@@ -241,23 +240,23 @@ def set_prefs(body: Prefs, request: Request, user: dict = Depends(current_user),
 @limiter.limit("5/hour")
 def export_data(request: Request, user: dict = Depends(verified_user), conn=Depends(get_conn)):
     """Data portability: everything we hold about the user, with bank numbers masked. No raw BVN/NIN exists to export."""
-    uid = user["id"]
+    user_id = user["id"]
 
     def rows(sql):
-        return conn.execute(sql, (uid,)).fetchall()
+        return conn.execute(sql, (user_id,)).fetchall()
     data = {
         "exported_at": datetime.utcnow().isoformat() + "Z",
         "profile": rows("SELECT id, email, first_name, last_name, country, phone, expected_salary_day, created_at FROM users WHERE id=%s")[0],
         "kyc": rows("SELECT provider, id_type, id_masked, overall_status, updated_at FROM kyc WHERE user_id=%s"),
         "salary_account": rows("SELECT bank_name, account_number, account_name FROM salary_accounts WHERE user_id=%s"),
         "wallets": rows("SELECT id, name, category, target_minor, description, created_at, deleted_at FROM wallets WHERE user_id=%s"),
-        "beneficiaries": [{**b, "account_number": "******" + b["account_number"][-4:]} for b in
+        "beneficiaries": [{**beneficiary, "account_number": "******" + beneficiary["account_number"][-4:]} for beneficiary in
                           rows("SELECT id, name, category, bank_name, account_number, account_name, created_at, deleted_at FROM beneficiaries WHERE user_id=%s")],
         "split_rules": rows("SELECT id, name, method, value, priority, status, created_at, deleted_at FROM split_rules WHERE user_id=%s"),
         "transactions": rows("SELECT reference, type, status, amount_minor, description, created_at FROM transactions WHERE user_id=%s ORDER BY created_at"),
         "notifications": rows("SELECT type, title, body, created_at FROM notifications WHERE user_id=%s ORDER BY created_at"),
     }
-    audit("data_exported", request, actor_id=uid, conn=conn)
+    audit("data_exported", request, actor_id=user_id, conn=conn)
     import json
     return Response(json.dumps(data, default=str, indent=2), media_type="application/json",
                     headers={"Content-Disposition": 'attachment; filename="paysplit-my-data.json"'})

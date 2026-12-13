@@ -60,8 +60,8 @@ def send_email(to: str, subject: str, html: str) -> None:
             log.error("email NOT sent: no BREVO_API_KEY or RESEND_API_KEY configured")
         return
     try:
-        r = send(to, subject, html)
-        r.raise_for_status()
+        response = send(to, subject, html)
+        response.raise_for_status()
     except httpx.HTTPStatusError as e:
         hint = {401: "invalid API key", 403: "sender not allowed (Resend test sender only mails the account owner; verify a domain or use Brevo)",
                 422: "invalid sender/recipient (check EMAIL_FROM)", 400: "rejected request (check EMAIL_FROM is a verified sender)"}

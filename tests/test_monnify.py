@@ -7,7 +7,6 @@ import pytest
 
 from app.config import settings
 from app.services.ledger import get_balance
-from app.services.monnify import MonnifyError
 from app.services.payins import naira_to_kobo
 from app.services.provisioning import provision_salary_account
 

@@ -14,22 +14,22 @@ export default function SelfieCapture({ value, onChange }: { value: string | nul
   async function start() {
     setErr(null);
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 640 }, audio: false });
-      setStream(s);
-      requestAnimationFrame(() => { if (video.current) { video.current.srcObject = s; video.current.play(); } });
+      const mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user", width: 640, height: 640 }, audio: false });
+      setStream(mediaStream);
+      requestAnimationFrame(() => { if (video.current) { video.current.srcObject = mediaStream; video.current.play(); } });
     } catch {
       setErr("We couldn't open your camera. Allow camera access in your browser, or upload a clear, recent photo instead.");
     }
   }
 
   function capture() {
-    const v = video.current;
-    if (!v) return;
-    const size = Math.min(v.videoWidth, v.videoHeight);
-    const c = document.createElement("canvas");
-    c.width = c.height = Math.min(size, 640);
-    c.getContext("2d")!.drawImage(v, (v.videoWidth - size) / 2, (v.videoHeight - size) / 2, size, size, 0, 0, c.width, c.height);
-    onChange(c.toDataURL("image/jpeg", 0.9));
+    const videoEl = video.current;
+    if (!videoEl) return;
+    const size = Math.min(videoEl.videoWidth, videoEl.videoHeight);
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = Math.min(size, 640);
+    canvas.getContext("2d")!.drawImage(videoEl, (videoEl.videoWidth - size) / 2, (videoEl.videoHeight - size) / 2, size, size, 0, 0, canvas.width, canvas.height);
+    onChange(canvas.toDataURL("image/jpeg", 0.9));
     stream?.getTracks().forEach((t) => t.stop());
     setStream(null);
   }
@@ -38,9 +38,9 @@ export default function SelfieCapture({ value, onChange }: { value: string | nul
     if (!file) return;
     if (!/^image\/(jpeg|png)$/.test(file.type)) return setErr("Use a JPEG or PNG photo.");
     if (file.size > 4 * 1024 * 1024) return setErr("That photo is over 4 MB. Try a smaller one.");
-    const r = new FileReader();
-    r.onload = () => onChange(String(r.result));
-    r.readAsDataURL(file);
+    const reader = new FileReader();
+    reader.onload = () => onChange(String(reader.result));
+    reader.readAsDataURL(file);
   }
 
   return (

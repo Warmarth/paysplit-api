@@ -19,17 +19,17 @@ export default function BankAccountFields({ bank, number, onChange }: { bank: st
     if (!bank || number.length !== 10) { setLookup("idle"); return; }
     let live = true;
     setLookup("busy");
-    const t = setTimeout(async () => {
+    const timer = setTimeout(async () => {
       try {
-        const r = await api<{ account_name: string }>(`/banks/resolve?bank_code=${encodeURIComponent(bank)}&account_number=${number}`);
-        if (live) { setName(r.account_name); setLookup("idle"); onChange(bank, number, r.account_name); }
+        const resolved = await api<{ account_name: string }>(`/banks/resolve?bank_code=${encodeURIComponent(bank)}&account_number=${number}`);
+        if (live) { setName(resolved.account_name); setLookup("idle"); onChange(bank, number, resolved.account_name); }
       } catch (e) {
         if (!live) return;
         setLookup("error"); setMsg(e instanceof Error ? e.message : "Lookup failed"); onChange(bank, number, null);
         if (e instanceof ApiError && e.code === "PROVIDER_UNAVAILABLE") setManual(true);
       }
     }, 400);
-    return () => { live = false; clearTimeout(t); };
+    return () => { live = false; clearTimeout(timer); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bank, number]);
 

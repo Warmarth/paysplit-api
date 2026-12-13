@@ -65,7 +65,7 @@ function RuleDetail() {
 
       <Modal open={!!editing} onClose={() => setEditing(null)} title="Reconfigure rule">
         {editing && <RuleForm draft={editing} setDraft={setEditing} lockDestination submitLabel="Save changes" busy={busy} error={err}
-          onSubmit={() => { const p = toPayload(editing); if (typeof p !== "string") act(`/rules/${id}`, "PATCH", { name: p.name, method: p.method, value: p.value, priority: p.priority }); }} />}
+          onSubmit={() => { const payload = toPayload(editing); if (typeof payload !== "string") act(`/rules/${id}`, "PATCH", { name: payload.name, method: payload.method, value: payload.value, priority: payload.priority }); }} />}
       </Modal>
       <Modal open={confirm === "activate"} onClose={() => setConfirm(null)} title="Activate this rule?">
         {err && <div className="mb-3"><Alert tone="error">{err}</Alert></div>}

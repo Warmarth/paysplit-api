@@ -27,18 +27,17 @@ class PaystackClient:
         if not settings.paystack_secret_key:
             raise PaymentError(503, "Payments are not configured")
         try:
-            r = self._http.request(method, path, headers={"Authorization": f"Bearer {settings.paystack_secret_key}"}, **kw)
+            response = self._http.request(method, path, headers={"Authorization": f"Bearer {settings.paystack_secret_key}"}, **kw)
         except httpx.HTTPError:
             raise PaymentError(None, "Payment provider unreachable")
         try:
-            body = r.json()
+            body = response.json()
         except (ValueError, json.JSONDecodeError):
-            raise PaymentError(r.status_code if r.status_code >= 400 else 502, "Unexpected provider response")
-        if r.status_code >= 400 or body.get("status") is False:
-            raise PaymentError(r.status_code if r.status_code >= 400 else 400, str(body.get("message") or "Request failed")[:200])
+            raise PaymentError(response.status_code if response.status_code >= 400 else 502, "Unexpected provider response")
+        if response.status_code >= 400 or body.get("status") is False:
+            raise PaymentError(response.status_code if response.status_code >= 400 else 400, str(body.get("message") or "Request failed")[:200])
         return body.get("data") or {}
 
-    # ---- banks ----
     def list_banks(self) -> list[dict]:
         if self._banks and time.time() - self._banks[0] < 3600:
             return self._banks[1]
@@ -64,7 +63,6 @@ class PaystackClient:
         self._resolved[key] = (time.time(), name)
         return name
 
-    # ---- dedicated virtual (salary) account ----
     def create_virtual_account(self, *, reference, first_name, last_name, email, phone=None, bvn=None) -> VirtualAccount:
         cust = self._req("POST", "/customer", json={"email": email, "first_name": first_name, "last_name": last_name,
                                                    "phone": phone, "metadata": {"paysplit_ref": reference}})
@@ -82,7 +80,6 @@ class PaystackClient:
         return VirtualAccount(account_number=acct["account_number"], bank_name=(acct.get("bank") or {}).get("name", ""),
                               account_name=acct.get("account_name"), provider_ref=cust["customer_code"])
 
-    # ---- payouts ----
     def create_recipient(self, *, name, account_number, bank_code) -> str:
         data = self._req("POST", "/transferrecipient", json={"type": "nuban", "name": name, "account_number": account_number,
                                                             "bank_code": bank_code, "currency": "NGN"})
@@ -113,7 +110,6 @@ class PaystackClient:
                 return None
             raise
 
-    # ---- admin test pay-in (hosted checkout, paid with a Paystack test card) ----
     def start_test_payin(self, *, reference, email, amount_minor, metadata, callback_url) -> str:
         body = {"email": email, "amount": amount_minor, "reference": reference, "currency": "NGN", "metadata": metadata}
         if callback_url:

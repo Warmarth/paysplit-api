@@ -7,7 +7,6 @@ sends PENDING ones and marks them, so a crash or provider outage just delays del
 import html
 import logging
 
-from psycopg.types.json import Jsonb  # noqa: F401  (kept for callers that store metadata)
 
 from ..db import pool
 from .email import send_email

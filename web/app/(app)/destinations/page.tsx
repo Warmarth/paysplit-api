@@ -21,13 +21,13 @@ function Destinations() {
   const [q, setQ] = useState("");
   const [dq, setDq] = useState("");
   const [page, setPage] = useState(1);
-  useEffect(() => { const t = setTimeout(() => { setDq(q); setPage(1); }, 300); return () => clearTimeout(t); }, [q]);
+  useEffect(() => { const timer = setTimeout(() => { setDq(q); setPage(1); }, 300); return () => clearTimeout(timer); }, [q]);
   const { data: wallets, error: we, mutate: mw } = useApi<{ items: Wallet[]; total_balance_minor: number }>("/wallets");
   const { data: benes, error: be, mutate: mb } = useApi<{ items: Beneficiary[] }>("/beneficiaries");
   const type = tab === "beneficiaries" ? "BENEFICIARY_TRANSFER" : flow === "IN" ? "WALLET_ALLOCATION" : flow === "OUT" ? "WALLET_TO_SALARY" : "";
   const { data: act } = useApi<{ items: Txn[]; total: number; limit: number }>(`/transactions?limit=10&page=${page}${type ? `&type=${type}` : ""}${dq ? `&q=${encodeURIComponent(dq)}` : ""}`);
 
-  const switchTab = (t: Tab) => { setTab(t); setPage(1); setFlow("ALL"); router.replace(`/destinations?tab=${t}`, { scroll: false }); };
+  const switchTab = (timer: Tab) => { setTab(timer); setPage(1); setFlow("ALL"); router.replace(`/destinations?tab=${timer}`, { scroll: false }); };
 
   return (
     <>

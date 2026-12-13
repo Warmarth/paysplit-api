@@ -27,7 +27,7 @@ export function Logo({ admin }: { admin?: boolean }) {
 /** Full-screen loader. The free API host sleeps when idle, so the first request can take up to a minute. */
 function Booting() {
   const [slow, setSlow] = useState(false);
-  useEffect(() => { const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t); }, []);
+  useEffect(() => { const timer = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(timer); }, []);
   return (
     <div className="grid min-h-screen place-items-center px-6 text-center">
       <div className="space-y-4"><div className="flex justify-center"><Logo /></div><Spinner label="Loading your account" />

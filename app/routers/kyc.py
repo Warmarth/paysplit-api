@@ -42,10 +42,10 @@ def clean_image(data: str) -> str:
 
 @router.get("")
 def kyc_status(user: dict = Depends(verified_user), conn=Depends(get_conn)):
-    k = kyc_service.get_status(conn, user["id"])
+    kyc = kyc_service.get_status(conn, user["id"])
     req = kyc_service.REQUIREMENTS.get(user["country"] or "", kyc_service.REQUIREMENTS["DEFAULT"])
-    return {"status": k["overall_status"], "identity": k["identity_status"], "liveness": k["liveness_status"],
-            "requirements": req, "can_disburse": k["overall_status"] == "APPROVED"}
+    return {"status": kyc["overall_status"], "identity": kyc["identity_status"], "liveness": kyc["liveness_status"],
+            "requirements": req, "can_disburse": kyc["overall_status"] == "APPROVED"}
 
 
 @router.post("/verify")

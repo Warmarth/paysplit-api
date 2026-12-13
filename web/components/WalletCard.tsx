@@ -16,14 +16,14 @@ export const WALLET_STYLE: Record<string, { card: string; icon: string; Icon: ty
 };
 
 export function WalletIconBadge({ category, size = "h-11 w-11" }: { category: string; size?: string }) {
-  const s = WALLET_STYLE[category] || WALLET_STYLE.OTHER;
-  return <span aria-hidden className={cx("grid shrink-0 place-items-center rounded-lg text-white", s.icon, size)}><s.Icon className="h-5 w-5" /></span>;
+  const style = WALLET_STYLE[category] || WALLET_STYLE.OTHER;
+  return <span aria-hidden className={cx("grid shrink-0 place-items-center rounded-lg text-white", style.icon, size)}><style.Icon className="h-5 w-5" /></span>;
 }
 
 export default function WalletCard({ w }: { w: Wallet }) {
-  const s = WALLET_STYLE[w.category] || WALLET_STYLE.OTHER;
+  const style = WALLET_STYLE[w.category] || WALLET_STYLE.OTHER;
   return (
-    <article className={cx("flex flex-col rounded-3xl bg-gradient-to-b to-white p-5 ring-1 ring-line/60", s.card)}>
+    <article className={cx("flex flex-col rounded-3xl bg-gradient-to-b to-white p-5 ring-1 ring-line/60", style.card)}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3"><WalletIconBadge category={w.category} />
           <div><h3 className="font-medium">{w.name}</h3><p className="text-xs text-muted">{titleCase(w.category)}</p></div></div>

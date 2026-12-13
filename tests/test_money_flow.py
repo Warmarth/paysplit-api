@@ -305,7 +305,7 @@ def test_statement_reconciles_and_receipt_renders(client, conn, fake):
 
 def test_admin_payin_flows_through_paystack_webhook(client, conn, fake):
     _, uid = login_new_user(client)
-    number = approve(conn, uid)
+    approve(conn, uid)
     w = client.post("/wallets", json={"name": "Save", "category": "SAVINGS"}).json()
     client.post("/rules", json={"name": "Save", "destination_type": "WALLET", "destination_id": w["id"],
                                 "method": "PERCENTAGE", "value": 5_000, "priority": 1, "activate": True})

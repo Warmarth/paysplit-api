@@ -53,17 +53,17 @@ def amt(minor: int) -> str:
 
 def statement_csv(data: dict) -> str:
     buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(["PaySplit salary account statement", f"{data['start']} to {data['end']}"])
-    w.writerow(["Opening balance (NGN)", amt(data['opening_minor'])])
-    w.writerow([])
-    w.writerow(["Date", "Reference", "Type", "Description", "Status", "Amount (NGN)", "Salary account effect (NGN)"])
+    writer = csv.writer(buf)
+    writer.writerow(["PaySplit salary account statement", f"{data['start']} to {data['end']}"])
+    writer.writerow(["Opening balance (NGN)", amt(data['opening_minor'])])
+    writer.writerow([])
+    writer.writerow(["Date", "Reference", "Type", "Description", "Status", "Amount (NGN)", "Salary account effect (NGN)"])
     for r in data["lines"]:
-        w.writerow([_fmt_dt(r["created_at"]), r["reference"], TYPE_LABEL.get(r["type"], r["type"]), r["description"] or "",
+        writer.writerow([_fmt_dt(r["created_at"]), r["reference"], TYPE_LABEL.get(r["type"], r["type"]), r["description"] or "",
                     r["status"], amt(r["amount_minor"]), amt(r["salary_effect"])])
-    w.writerow([])
+    writer.writerow([])
     for label, k in (("Money in", "money_in_minor"), ("Money out", "money_out_minor"), ("Closing balance", "closing_minor")):
-        w.writerow([f"{label} (NGN)", amt(data[k])])
+        writer.writerow([f"{label} (NGN)", amt(data[k])])
     return buf.getvalue()
 
 
@@ -77,13 +77,13 @@ def _pdf(build) -> bytes:
 
 
 def _table(rows, widths, header=True):
-    t = Table(rows, colWidths=widths, repeatRows=1 if header else 0)
+    table = Table(rows, colWidths=widths, repeatRows=1 if header else 0)
     style = [("FONTSIZE", (0, 0), (-1, -1), 8.5), ("VALIGN", (0, 0), (-1, -1), "TOP"),
              ("LINEBELOW", (0, 0), (-1, -1), 0.25, colors.HexColor("#dddddd"))]
     if header:
         style += [("BACKGROUND", (0, 0), (-1, 0), GREEN), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white)]
-    t.setStyle(TableStyle(style))
-    return t
+    table.setStyle(TableStyle(style))
+    return table
 
 
 def statement_pdf(data: dict, owner: str, account: dict | None) -> bytes:

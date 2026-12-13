@@ -12,15 +12,15 @@ export class ApiError extends Error {
 }
 
 function messageFrom(status: number, body: unknown): { message: string; code?: string } {
-  const d = (body as { detail?: unknown })?.detail;
-  if (typeof d === "string") return { message: d };
-  if (Array.isArray(d)) {
-    const first = d[0] as { msg?: string; loc?: string[] };
+  const detail = (body as { detail?: unknown })?.detail;
+  if (typeof detail === "string") return { message: detail };
+  if (Array.isArray(detail)) {
+    const first = detail[0] as { msg?: string; loc?: string[] };
     const field = first?.loc?.slice(-1)[0];
     return { message: `${field && field !== "body" ? `${field}: ` : ""}${(first?.msg || "Invalid input").replace(/^Value error, /, "")}` };
   }
-  if (d && typeof d === "object") {
-    const o = d as { message?: string; code?: string };
+  if (detail && typeof detail === "object") {
+    const o = detail as { message?: string; code?: string };
     return { message: o.message || "Something went wrong", code: o.code };
   }
   if (status === 429) return { message: "Too many attempts. Please wait a moment and try again." };
@@ -30,9 +30,9 @@ function messageFrom(status: number, body: unknown): { message: string; code?: s
 
 export async function api<T = unknown>(path: string, init: RequestInit & { json?: unknown } = {}): Promise<T> {
   const { json, headers, ...rest } = init;
-  let res: Response;
+  let response: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    response = await fetch(`/api${path}`, {
       credentials: "same-origin",
       headers: { ...(json !== undefined ? { "Content-Type": "application/json" } : {}), ...headers },
       body: json !== undefined ? JSON.stringify(json) : init.body,
@@ -41,14 +41,14 @@ export async function api<T = unknown>(path: string, init: RequestInit & { json?
   } catch {
     throw new ApiError(0, "You appear to be offline. Check your connection and try again.");
   }
-  if (!res.ok) {
+  if (!response.ok) {
     let body: unknown = null;
-    try { body = await res.json(); } catch { /* not json */ }
-    const { message, code } = messageFrom(res.status, body);
-    throw new ApiError(res.status, message, code, (body as { detail?: unknown })?.detail);
+    try { body = await response.json(); } catch { /* not json */ }
+    const { message, code } = messageFrom(response.status, body);
+    throw new ApiError(response.status, message, code, (body as { detail?: unknown })?.detail);
   }
-  if (res.status === 204) return undefined as T;
-  return (await res.json()) as T;
+  if (response.status === 204) return undefined as T;
+  return (await response.json()) as T;
 }
 
 export const fetcher = <T,>(path: string) => api<T>(path);

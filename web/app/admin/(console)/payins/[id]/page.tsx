@@ -24,12 +24,12 @@ export default function PayinDetail() {
   async function check() {
     setChecking(true); setCheckMsg(null);
     try {
-      const r = await api<{ result: string; status: string }>(`/admin/payins/${id}/check`, { method: "POST" });
-      setCheckMsg(r.status === "CONFIRMED" ? null : r.result === "not_found" ? "Paystack has no completed payment for this checkout yet. Finish the test checkout first." : `Paystack says: ${r.result}.`);
+      const result = await api<{ result: string; status: string }>(`/admin/payins/${id}/check`, { method: "POST" });
+      setCheckMsg(result.status === "CONFIRMED" ? null : result.result === "not_found" ? "Paystack has no completed payment for this checkout yet. Finish the test checkout first." : `Paystack says: ${result.result}.`);
       await mutate();
     } catch (e) { setCheckMsg(e instanceof Error ? e.message : "Check failed"); } finally { setChecking(false); }
   }
-  const ex = p.execution;
+  const execution = p.execution;
   return (
     <>
       <PageHeader title={`Test pay-in · ${naira(p.amount_minor)}`} subtitle={<>To <Link href={`/admin/users/${p.user_id}`} className="text-brand-700 hover:underline">{p.user.first_name} {p.user.last_name}</Link> · by {p.admin} · {dateTime(p.created_at)}</>}
@@ -37,17 +37,17 @@ export default function PayinDetail() {
       {p.status === "SUBMITTED" && <div className="mb-4"><Alert tone="info" title="Waiting for Paystack">Nothing has been credited yet. <a className="font-semibold underline" href={p.authorization_url} target="_blank" rel="noopener noreferrer">Complete the test checkout</a>; this page updates when Paystack&apos;s webhook confirms the payment.
         <div className="mt-3 flex flex-wrap items-center gap-3"><Button size="sm" onClick={check} loading={checking}>Check payment status with Paystack</Button>{checkMsg && <span role="status">{checkMsg}</span>}</div></Alert></div>}
       {p.status === "FAILED" && <div className="mb-4"><Alert tone="error">Paystack reported a different amount, so nothing was credited.</Alert></div>}
-      {p.status === "CONFIRMED" && !ex && <div className="mb-4"><Alert tone="warn">Salary credited, but no split ran (the user had no active rules). They can use Run now later.</Alert></div>}
+      {p.status === "CONFIRMED" && !execution && <div className="mb-4"><Alert tone="warn">Salary credited, but no split ran (the user had no active rules). They can use Run now later.</Alert></div>}
       <div className="grid gap-4 sm:grid-cols-4">
         <Stat label="Submitted" value={naira(p.amount_minor)} sub={p.reference} />
         <Stat label="Confirmed" value={p.status === "CONFIRMED" ? naira(p.amount_minor) : "—"} />
-        <Stat label="Allocated" value={ex ? naira(ex.allocated_minor) : "—"} />
-        <Stat label="Remaining salary" value={ex ? naira(ex.remaining_minor) : "—"} />
+        <Stat label="Allocated" value={execution ? naira(execution.allocated_minor) : "—"} />
+        <Stat label="Remaining salary" value={execution ? naira(execution.remaining_minor) : "—"} />
       </div>
-      <Card className="mt-4" title="Split result" action={ex && <Badge status={ex.status} />}>
-        {ex?.items ? <SplitBreakdown items={ex.items} linkTxns={false} /> : (
+      <Card className="mt-4" title="Split result" action={execution && <Badge status={execution.status} />}>
+        {execution?.items ? <SplitBreakdown items={execution.items} linkTxns={false} /> : (
           <><p className="mb-3 text-sm text-muted">Active rules that will run when the payment is confirmed:</p>
-            <ol className="space-y-1 text-sm">{p.active_rules.map((r) => <li key={r.name} className="flex justify-between rounded-lg bg-canvas px-3 py-2"><span>{r.priority}. {r.name} → {r.destination_name}</span><span>{describe(r)}</span></li>)}</ol></>)}
+            <ol className="space-y-1 text-sm">{p.active_rules.map((result) => <li key={result.name} className="flex justify-between rounded-lg bg-canvas px-3 py-2"><span>{result.priority}. {result.name} → {result.destination_name}</span><span>{describe(result)}</span></li>)}</ol></>)}
       </Card>
     </>
   );
