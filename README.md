@@ -4,6 +4,13 @@ PaySplit routes a salary into savings wallets and transfers to other people, usi
 Each verified user gets a dedicated salary account. When salary lands there, PaySplit runs the user's active
 rules in priority order, keeps the remainder in the salary account, and records every naira in a double-entry ledger.
 
+| | |
+|---|---|
+| **Live app** | https://paysplitapp.vercel.app |
+| **Demo video** | [Watch on Google Drive](https://drive.google.com/file/d/1eg1_PnbIs8n5KMqsZZspzAxX9hEuEQiv/view?usp=sharing) |
+| **Tool choices** | [docs/TOOLS.md](https://github.com/Warmarth/paysplit-api/blob/main/docs/TOOLS.md) |
+| **API docs** | https://paysplit-api-v12z.onrender.com/docs (free tier: first load after idle can take about a minute) |
+
 - **API:** FastAPI + PostgreSQL (`app/`), OpenAPI at `/docs` (exported to [`docs/openapi.json`](docs/openapi.json))
 - **Web:** Next.js 15 + Tailwind (`web/`), user app + admin console
 - **Integrations (all real sandboxes):** Paystack test mode (virtual accounts, bank lookup, transfers, webhooks, checkout),
