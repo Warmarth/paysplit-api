@@ -59,9 +59,15 @@ To run these against the live database from your laptop (Render's Shell is paid-
 TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/paysplit_test pytest      # 109 tests
 cd web && npx tsc --noEmit && npm run build
 ```
+### Reviewers
 
-**Reviewer access (sandbox only):** admin login `reviewer@yourmail.com` / `Str0ngPassw0rd1`.
-Users sign up on the live app; KYC test numbers are BVN `22222222222` or NIN `70123456789`. All money is Paystack test mode.
+**Reviewer access (sandbox only):** 
+```
+admin login `reviewer@yourmail.com` / `Str0ngPassw0rd1`.
+Users sign up on the live app; 
+KYC test numbers are BVN `22222222222` or NIN `70123456789`.
+All money is Paystack test mode.
+```
 
 
 The tests run against a real Postgres, because the database triggers (balanced, immutable ledger) are part of what is tested.
